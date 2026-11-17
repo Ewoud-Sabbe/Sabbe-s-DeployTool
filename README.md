@@ -5,10 +5,11 @@ Windows-app (WPF/.NET) om nieuwe of te herinstalleren pc's in één keer voor te
 ## Hoe het werkt
 
 1. De app verbindt bij opstarten met de fileserver-share en scant `Installers\` en `Shortcuts\`.
-2. Je krijgt één scherm met vier secties: **Software**, **Snelkoppelingen**, **Instellingen**, **Bloatware** — elk aanvinkbaar, met standaardselectie.
-3. Klik **Start installatie**: geselecteerde items worden sequentieel verwerkt, met live status en een gedetailleerd logpaneel.
-4. Mislukte items krijgen automatisch één nieuwe poging; daarna kan je ze individueel opnieuw proberen via de knop op die rij.
-5. Alles wordt weggeschreven naar een logbestand op de share (`Logs\{computernaam}_{tijdstip}.log`), incrementeel — ook bij een crash blijft er een spoor.
+2. De header toont de computernaam en de Windows-versie (bv. *Windows 11 Pro, versie 26H2 (build 26300.9711)*). Windows 11 meldt zichzelf in het register nog als "Windows 10" — de app corrigeert dat op basis van het buildnummer (22000+).
+3. Je krijgt één scherm met vier secties: **Software**, **Snelkoppelingen**, **Instellingen**, **Bloatware** — elk aanvinkbaar, met standaardselectie.
+4. Klik **Start installatie**: geselecteerde items worden sequentieel verwerkt, met live status en een gedetailleerd logpaneel.
+5. Mislukte items krijgen automatisch één nieuwe poging; daarna kan je ze individueel opnieuw proberen via de knop op die rij.
+6. Alles wordt weggeschreven naar een logbestand op de share (`Logs\{computernaam}_{tijdstip}.log`), incrementeel — ook bij een crash blijft er een spoor.
 
 ## Mapstructuur op de fileserver
 
@@ -48,6 +49,8 @@ Zet een `.url`-, `.lnk`- of `.exe`-bestand rechtstreeks in `Shortcuts\` op de sh
 ## Instellingen toevoegen
 
 Instellingen zijn hardcoded C#-acties in [`DeployTool.Core/Services/SettingsCatalogService.cs`](DeployTool.Core/Services/SettingsCatalogService.cs) — geen JSON-bestand. Voeg een nieuwe `SettingAction` toe aan de lijst (naam + een `Execute`-actie) om een instelling toe te voegen; vereist een codewijziging en herpublicatie. Bloatware-verwijdering (zie verderop) staat in een apart bestand en eigen sectie in de app, niet hier.
+
+**"Printers standaard installeren met Windows Ready Print" uitschakelen** zet dezelfde waarde als de schakelaar in Instellingen > Bluetooth en apparaten > Printers en scanners (`HKLM\SOFTWARE\Policies\Microsoft\Windows NT\Printers\DriverRanking`, `UseWindowsReadyPrintDriverRanking = 0`). Daardoor kiest Windows bij een nieuwe printer weer het stuurprogramma van de fabrikant in plaats van de Microsoft IPP Class Driver. Bewust niet de groepsbeleid-waarde, zodat de schakelaar niet grijs wordt en later nog terug aan kan. Bestaat pas vanaf Windows 11 24H2 met KB5095093; op oudere builds heeft de waarde geen effect. Staat Windows protected print mode aan, dan meldt de instelling een fout (Windows staat het uitschakelen dan niet toe). Mogelijk is een herstart nodig voor het effect.
 
 ## Bloatware verwijderen (McAfee, NordVPN)
 

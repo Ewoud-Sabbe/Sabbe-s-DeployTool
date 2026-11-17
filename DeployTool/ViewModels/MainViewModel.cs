@@ -34,6 +34,9 @@ public partial class MainViewModel : ObservableObject
 
     public string MachineName => Environment.MachineName;
 
+    /// <summary>e.g. "Windows 11 Pro, versie 26H2 (build 26300.9711)" — read once at startup.</summary>
+    public string WindowsVersion { get; } = WindowsVersionInfo.GetDisplayString();
+
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(StartCommand))]
     [NotifyCanExecuteChangedFor(nameof(RetryCommand))]

@@ -132,6 +132,8 @@
                     <TextBlock Foreground="{StaticResource TextSecondaryBrush}" FontSize="11.5" Margin="0,1,0,0">
                         <Run Text="Voorbereiden van"/>
                         <Run Text="{Binding MachineName, Mode=OneWay}" FontWeight="SemiBold"/>
+                        <Run Text="  ·  "/>
+                        <Run Text="{Binding WindowsVersion, Mode=OneWay}"/>
                     </TextBlock>
                 </StackPanel>
             </StackPanel>
