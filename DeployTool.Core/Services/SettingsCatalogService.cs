@@ -106,11 +106,10 @@ public sealed class SettingsCatalogService
         {
             Name = "\"Printers standaard installeren met Windows Ready Print\" uitschakelen",
             DefaultSelected = true,
-            Execute = (_) =>
+            Execute = async ct =>
             {
-                using var baseKey = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
-
                 // Windows won't let Ready Print be turned off while Windows protected print mode is on.
+                using (var baseKey = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64))
                 using (var wpp = baseKey.OpenSubKey(@"SOFTWARE\Policies\Microsoft\Windows NT\Printers\WPP"))
                 {
                     if (wpp?.GetValue("WindowsProtectedPrintGroupPolicyState") is int wppState && wppState == 1)
@@ -121,15 +120,16 @@ public sealed class SettingsCatalogService
                 // group-policy value (UseWindowsReadyPrintDriverRankingGroupPolicy), which would grey
                 // the toggle out as "beheerd door je organisatie" so it couldn't be turned back on.
                 // Only exists on Windows 11 24H2 with KB5095093 or later; on older builds the value
-                // is simply ignored.
-                using var key = baseKey.CreateSubKey(@"SOFTWARE\Policies\Microsoft\Windows NT\Printers\DriverRanking");
-                key.SetValue("UseWindowsReadyPrintDriverRanking", 0, RegistryValueKind.DWord);
-                return Task.CompletedTask;
+                // is simply ignored. The key is writable by SYSTEM only (Administrators get read
+                // access), hence the SYSTEM detour.
+                await SystemRegistryWriter.SetDwordAsync(
+                    @"SOFTWARE\Policies\Microsoft\Windows NT\Printers\DriverRanking",
+                    "UseWindowsReadyPrintDriverRanking", 0, ct);
             }
         },
     ];
 
-    private static async Task<string> RunAsync(string fileName, string arguments, CancellationToken ct)
+    internal static async Task<string> RunAsync(string fileName, string arguments, CancellationToken ct)
     {
         var psi = new ProcessStartInfo(fileName, arguments)
         {
