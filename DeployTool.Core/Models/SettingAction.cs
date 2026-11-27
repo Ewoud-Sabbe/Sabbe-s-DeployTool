@@ -21,14 +21,17 @@ public enum SettingPhase
     AfterInstallers
 }
 
-/// <summary>What a running setting can use: cancellation, the session log, and a way to flag a needed restart.</summary>
-public sealed class SettingContext(CancellationToken token, Action<string> log)
+/// <summary>What a running setting can use: cancellation, the session log, live progress for the UI, and a way to flag a needed restart.</summary>
+public sealed class SettingContext(CancellationToken token, Action<string> log, Action<SettingActivity?>? reportActivity = null)
 {
     public CancellationToken Token { get; } = token;
 
     public bool RebootRequested { get; private set; }
 
     public void Log(string message) => log(message);
+
+    /// <summary>Shows what the setting is doing right now on the "Installeren" screen; null clears it. Not logged.</summary>
+    public void ReportActivity(SettingActivity? activity) => reportActivity?.Invoke(activity);
 
     public void RequestReboot() => RebootRequested = true;
 }

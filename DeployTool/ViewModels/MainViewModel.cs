@@ -131,6 +131,34 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty]
     private string currentItemText = string.Empty;
 
+    // Live activity of the running item (e.g. Windows Update download progress) — under the current-item line.
+    private SessionItem? _activityItem;
+
+    [ObservableProperty]
+    private bool hasActivity;
+
+    [ObservableProperty]
+    private string activityText = string.Empty;
+
+    [ObservableProperty]
+    private string activitySubText = string.Empty;
+
+    [ObservableProperty]
+    private bool hasActivityPercent;
+
+    [ObservableProperty]
+    private double activityPercent;
+
+    private void SetActivity(SettingActivity? activity, SessionItem? item)
+    {
+        _activityItem = activity is null ? null : item;
+        HasActivity = activity is not null;
+        ActivityText = activity?.Text ?? string.Empty;
+        ActivitySubText = activity?.SubText ?? string.Empty;
+        HasActivityPercent = activity?.Percent is not null;
+        ActivityPercent = Math.Max(0, Math.Min(100, activity?.Percent ?? 0));
+    }
+
     [ObservableProperty]
     private int succeededCount;
 
@@ -387,6 +415,7 @@ public partial class MainViewModel : ObservableObject
 
             var selected = AllItems.Where(i => i.IsSelected && i.IsConfigured).Select(vm => vm.Model).ToList();
             _sessionItems = selected;
+            SetActivity(null, null);
             UpdateRunProgress();
             CurrentScreen = AppScreen.Running;
             var progress = new Progress<SessionItemProgress>(OnProgress);
@@ -551,6 +580,14 @@ public partial class MainViewModel : ObservableObject
 
     private void OnProgress(SessionItemProgress progress)
     {
+        if (progress.IsActivityUpdate)
+        {
+            // A late update can arrive after the item already finished — ignore it then.
+            SetActivity(progress.Item.Status == ItemStatus.Running ? progress.Activity : null, progress.Item);
+            return;
+        }
+
+        if (progress.Item == _activityItem) SetActivity(null, null);
         var vm = AllItems.FirstOrDefault(i => i.Model == progress.Item);
         vm?.ApplyProgress(progress.Status, progress.ErrorMessage, progress.RebootRequired);
         if (CurrentScreen == AppScreen.Running) UpdateRunProgress();

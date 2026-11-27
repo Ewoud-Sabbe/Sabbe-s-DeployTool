@@ -337,7 +337,9 @@ public sealed class InstallEngine(ShortcutPlacementService shortcutPlacer, Sessi
         {
             var setting = item.Setting ?? throw new InvalidOperationException($"'{item.Name}' heeft geen instelling-actie.");
             logger?.WriteLine($"[{item.Name}] Instelling toepassen...");
-            var context = new SettingContext(ct, message => logger?.WriteLine($"[{item.Name}] {message}"));
+            var context = new SettingContext(ct,
+                message => logger?.WriteLine($"[{item.Name}] {message}"),
+                activity => progress?.Report(new SessionItemProgress(item, ItemStatus.Running) { IsActivityUpdate = true, Activity = activity }));
             var stopwatch = Stopwatch.StartNew();
             try
             {

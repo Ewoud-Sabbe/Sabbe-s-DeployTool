@@ -558,6 +558,25 @@
                         </StackPanel>
                     </DockPanel>
                     <ProgressBar Style="{StaticResource ModernProgressBar}" Value="{Binding ProgressPercent, Mode=OneWay}" Margin="0,14,0,0"/>
+
+                    <!-- Live activity of the running item, e.g. Windows Update download/install progress -->
+                    <Border Margin="0,12,0,0" Padding="14,10" CornerRadius="10" BorderThickness="1"
+                            Background="{StaticResource SubtleSurfaceBrush}" BorderBrush="{StaticResource BorderBrush}"
+                            Visibility="{Binding HasActivity, Converter={StaticResource BoolToVisibility}}">
+                        <StackPanel>
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding ActivityPercent, StringFormat={}{0:0}%}" FontWeight="SemiBold"
+                                           Foreground="{StaticResource AccentBrush}" Margin="12,0,0,0"
+                                           Visibility="{Binding HasActivityPercent, Converter={StaticResource BoolToVisibility}}"/>
+                                <TextBlock Text="{Binding ActivityText}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                            </DockPanel>
+                            <TextBlock Text="{Binding ActivitySubText}" Style="{StaticResource MutedText}" Margin="0,2,0,0"
+                                       TextTrimming="CharacterEllipsis" ToolTip="{Binding ActivitySubText}"/>
+                            <ProgressBar Style="{StaticResource ModernProgressBar}" Height="4" Margin="0,8,0,0"
+                                         Value="{Binding ActivityPercent, Mode=OneWay}"
+                                         Visibility="{Binding HasActivityPercent, Converter={StaticResource BoolToVisibility}}"/>
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
 
                 <ItemsControl ItemsSource="{Binding Phases}">
