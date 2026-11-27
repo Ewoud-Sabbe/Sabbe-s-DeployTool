@@ -6,7 +6,7 @@ namespace DeployTool.Core.Services;
 /// <summary>
 /// Runs Windows Update through the Windows Update Agent COM API — including what Settings shows
 /// under "Geavanceerde opties": updates for other Microsoft products (Microsoft Update) and the
-/// optional updates (drivers, preview updates). Feature updates (a new Windows version) are
+/// optional updates (drivers and firmware, preview updates). Feature updates (a new Windows version) are
 /// skipped: those take an hour and belong in a deliberate upgrade, not in a pre-install.
 /// Download and install report live progress (percentage, MB) to the log and the UI.
 /// Cancelling aborts a running download; an update that is already installing finishes first.
@@ -33,6 +33,7 @@ public static class WindowsUpdateService
         var attempted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var failed = new List<string>();
         var installedCount = 0;
+        var notNeededCount = 0;
 
         // Updates come in waves (e.g. a servicing-stack update unlocks the next batch), hence a few rounds.
         for (var round = 1; round <= MaxRounds; round++)
@@ -65,7 +66,10 @@ public static class WindowsUpdateService
                     attempted.Add(id);
                     continue;
                 }
-                if ((bool)update.InstallationBehavior.CanRequestUserInput)
+                // Windows flags nearly every driver/firmware update "can request user input", yet
+                // installs them silently — Settings ignores the flag for drivers too. For software
+                // the flag is real (an installer window nobody sees would hang the session).
+                if (!IsDriver(update) && (bool)update.InstallationBehavior.CanRequestUserInput)
                 {
                     ctx.Log($"Overgeslagen (vraagt om invoer): {title}");
                     attempted.Add(id);
@@ -74,13 +78,19 @@ public static class WindowsUpdateService
                 candidates.Add(update);
             }
 
+            // Windows/Office/.NET updates first, then drivers and firmware: a cumulative update can
+            // itself bring newer drivers, and a reboot-needing software update shouldn't wait on 40 drivers.
+            candidates = candidates.OrderBy(u => IsDriver(u) ? 1 : 0).ToList();
+
             if (candidates.Count == 0)
             {
                 ctx.Log(round == 1 ? "Geen updates gevonden — Windows is up-to-date." : "Geen nieuwe updates meer gevonden.");
                 break;
             }
 
-            ctx.Log($"{candidates.Count} update(s) gevonden.");
+            var driverCount = candidates.Count(u => IsDriver(u));
+            ctx.Log($"{candidates.Count} update(s) gevonden"
+                + (driverCount > 0 ? $", waarvan {driverCount} stuurprogramma('s)/firmware." : "."));
             var index = 0;
             foreach (dynamic update in candidates)
             {
@@ -119,11 +129,21 @@ public static class WindowsUpdateService
                         if (needsReboot) ctx.RequestReboot();
                         ctx.Log($"Geïnstalleerd{(needsReboot ? " (herstart nodig)" : "")}: {title}");
                     }
+                    else if (IsDriver(update) && IsNotBetterDriver(install))
+                    {
+                        notNeededCount++;
+                        ctx.Log($"Niet nodig (er staat al een even goede of betere driver): {title}");
+                    }
                     else
                     {
                         failed.Add(title);
                         ctx.Log($"Installatie mislukt (resultaat {installCode}, 0x{(int)install.HResult:X8}): {title}");
                     }
+                }
+                catch (COMException ex) when (IsDriver(update) && ex.HResult == ErrorNoMoreItems)
+                {
+                    notNeededCount++;
+                    ctx.Log($"Niet nodig (er staat al een even goede of betere driver): {title}");
                 }
                 catch (COMException ex)
                 {
@@ -143,7 +163,9 @@ public static class WindowsUpdateService
             }
         }
 
-        ctx.Log($"Windows Update klaar: {installedCount} geïnstalleerd, {failed.Count} mislukt.");
+        ctx.Log($"Windows Update klaar: {installedCount} geïnstalleerd, "
+            + (notNeededCount > 0 ? $"{notNeededCount} niet nodig, " : "")
+            + $"{failed.Count} mislukt.");
         if (failed.Count > 0)
             throw new InvalidOperationException($"{failed.Count} update(s) mislukt: {string.Join("; ", failed)}");
     }
@@ -381,6 +403,31 @@ public static class WindowsUpdateService
         catch (COMException ex)
         {
             ctx.Log($"Kon Microsoft Update niet inschakelen (0x{ex.HResult:X8}) — enkel Windows-updates worden gezocht.");
+            return false;
+        }
+    }
+
+    // UpdateType: 1 = software, 2 = driver (firmware/BIOS updates are offered as drivers too).
+    private const int UpdateTypeDriver = 2;
+
+    /// <summary>0x80070103 ERROR_NO_MORE_ITEMS: Windows' "the installed driver is already as good or better".</summary>
+    private const int ErrorNoMoreItems = unchecked((int)0x80070103);
+
+    private static bool IsDriver(dynamic update) => (int)update.Type == UpdateTypeDriver;
+
+    /// <summary>
+    /// Several driver versions are often offered for the same device; once one is installed the
+    /// others report 0x80070103. That is not a failure — Settings hides it the same way.
+    /// </summary>
+    private static bool IsNotBetterDriver(dynamic install)
+    {
+        if ((int)install.HResult == ErrorNoMoreItems) return true;
+        try
+        {
+            return (int)install.GetUpdateResult(0).HResult == ErrorNoMoreItems;
+        }
+        catch (COMException)
+        {
             return false;
         }
     }
