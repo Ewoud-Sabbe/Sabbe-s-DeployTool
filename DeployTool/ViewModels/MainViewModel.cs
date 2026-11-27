@@ -358,7 +358,16 @@ public partial class MainViewModel : ObservableObject
         if (_logger is null)
         {
             _logger = new SessionLogger(_layout);
-            _logger.LineWritten += line => LogLines.Add(line);
+            // Some steps log from a background thread (Windows Update, standaard-apps run inside
+            // Task.Run); a bound ObservableCollection may only change on the UI thread.
+            var dispatcher = Application.Current.Dispatcher;
+            _logger.LineWritten += line =>
+            {
+                if (dispatcher.CheckAccess())
+                    LogLines.Add(line);
+                else
+                    dispatcher.BeginInvoke(new Action(() => LogLines.Add(line)));
+            };
         }
         return _logger;
     }

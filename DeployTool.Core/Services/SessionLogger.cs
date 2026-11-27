@@ -46,7 +46,15 @@ public sealed class SessionLogger : IDisposable
                 // the install step that happened to log it. The live UI mirror still gets the line.
             }
         }
-        LineWritten?.Invoke(line);
+        try
+        {
+            LineWritten?.Invoke(line);
+        }
+        catch
+        {
+            // The live UI mirror is a convenience: a failure there must never fail (or crash) the
+            // install step that logged the line. The line is already in the log file.
+        }
     }
 
     public void Dispose()

@@ -2,6 +2,7 @@ using System.Collections.Specialized;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
+using System.Windows.Threading;
 using DeployTool.ViewModels;
 
 namespace DeployTool;
@@ -20,10 +21,22 @@ public partial class MainWindow : Window
         StateChanged += (_, _) => UpdateWindowStateVisuals();
     }
 
+    private bool _scrollQueued;
+
     private void LogLines_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
-        if (LogListBox.Items.Count > 0)
-            LogListBox.ScrollIntoView(LogListBox.Items[^1]);
+        // Scroll later, not inside this event: this handler can run before the ListBox itself has
+        // processed the new line, and scrolling it then throws "Een ItemsControl is inconsistent
+        // met de bron van het bijbehorende item" (crashed sessions at the first setting that took
+        // longer than a layout pass). One queued scroll covers a burst of lines.
+        if (_scrollQueued) return;
+        _scrollQueued = true;
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+        {
+            _scrollQueued = false;
+            if (LogListBox.Items.Count > 0)
+                LogListBox.ScrollIntoView(LogListBox.Items[^1]);
+        }));
     }
 
     // ===== Custom title bar =====
