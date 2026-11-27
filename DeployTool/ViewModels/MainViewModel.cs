@@ -1,4 +1,6 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Diagnostics;
 using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -20,6 +22,7 @@ public partial class MainViewModel : ObservableObject
     private readonly BloatwareCatalogService _bloatwareCatalog;
     private readonly ShortcutPlacementService _shortcutPlacer = new();
     private readonly ItemDefaultsStore _itemDefaultsStore;
+    private readonly DeploymentStatisticsService _statisticsService;
 
     private SessionLogger? _logger;
     private InstallEngine? _engine;
@@ -46,6 +49,9 @@ public partial class MainViewModel : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(StartCommand))]
     [NotifyCanExecuteChangedFor(nameof(RetryCommand))]
     [NotifyCanExecuteChangedFor(nameof(CancelSessionCommand))]
+    [NotifyCanExecuteChangedFor(nameof(RestartCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ShowSelectionCommand))]
+    [NotifyCanExecuteChangedFor(nameof(BackToStartCommand))]
     private bool isRunning;
 
     private CancellationTokenSource? _sessionCts;
@@ -57,6 +63,109 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty]
     private bool loadFailed;
 
+    /// <summary>Number of different pc's prepared per period; null until loaded (or when the share's Logs can't be read).</summary>
+    [ObservableProperty]
+    private DeploymentStatistics? statistics;
+
+    /// <summary>End-of-session result line, e.g. "12 geslaagd, 1 mislukt. Mislukt: 7-Zip." — null before the first session.</summary>
+    [ObservableProperty]
+    private string? sessionSummaryText;
+
+    [ObservableProperty]
+    private bool sessionHadFailures;
+
+    /// <summary>Something installed during this session asked for a restart (or Windows itself reports one pending).</summary>
+    [ObservableProperty]
+    private bool rebootRequired;
+
+    // ===== Wizard (variant C): Start -> (optional) Selection -> Running -> Summary =====
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CurrentStep))]
+    private AppScreen currentScreen = AppScreen.Start;
+
+    /// <summary>0 on the start screen, then 1-3 for the stepper in the header.</summary>
+    public int CurrentStep => CurrentScreen switch
+    {
+        AppScreen.Selection => 1,
+        AppScreen.Running => 2,
+        AppScreen.Summary => 3,
+        _ => 0
+    };
+
+    public ObservableCollection<StepViewModel> Steps { get; } =
+    [
+        new(1, "Selectie"),
+        new(2, "Installeren"),
+        new(3, "Samenvatting"),
+    ];
+
+    partial void OnCurrentScreenChanged(AppScreen value)
+    {
+        // A one-click start skips the selection screen; it still counts as done (the defaults were used).
+        foreach (var step in Steps)
+            step.State = step.Number < CurrentStep ? StepState.Done : step.Number == CurrentStep ? StepState.Active : StepState.Todo;
+    }
+
+    /// <summary>The blocks on the "Installeren" screen, in the order the engine runs them.</summary>
+    public ObservableCollection<PhaseViewModel> Phases { get; } =
+    [
+        new("Snelkoppelingen", 1, i => i.Kind == SessionItemKind.Shortcut),
+        new("Instellingen en bloatware", 2, i => i.Kind == SessionItemKind.Bloatware
+            || (i.Kind == SessionItemKind.Setting && i.Setting?.Phase != SettingPhase.AfterInstallers)),
+        new("Software", 3, i => i.Kind == SessionItemKind.Installer),
+        new("Na de software: standaard-apps en Windows Update", 4, i => i.Kind == SessionItemKind.Setting && i.Setting?.Phase == SettingPhase.AfterInstallers),
+    ];
+
+    /// <summary>Failed items and items that need a restart — the "Nog te doen" list on the summary screen.</summary>
+    public ObservableCollection<SessionItemViewModel> AttentionItems { get; } = [];
+
+    private List<SessionItem> _sessionItems = [];
+
+    [ObservableProperty]
+    private double progressPercent;
+
+    [ObservableProperty]
+    private string progressText = string.Empty;
+
+    [ObservableProperty]
+    private string currentItemText = string.Empty;
+
+    [ObservableProperty]
+    private int succeededCount;
+
+    [ObservableProperty]
+    private int failedCount;
+
+    [ObservableProperty]
+    private int alreadyInstalledCount;
+
+    [ObservableProperty]
+    private int rebootCount;
+
+    [ObservableProperty]
+    private string summaryTitle = string.Empty;
+
+    [ObservableProperty]
+    private string? logPath;
+
+    [ObservableProperty]
+    private int installerCount;
+
+    [ObservableProperty]
+    private int shortcutCount;
+
+    [ObservableProperty]
+    private int unconfiguredCount;
+
+    /// <summary>e.g. "18 items · 6 software, 2 snelkoppelingen, 8 instellingen, 2 bloatware".</summary>
+    [ObservableProperty]
+    private string selectionSummaryText = string.Empty;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(StartCommand))]
+    private int selectedCount;
+
     public MainViewModel(string shareRoot)
     {
         _layout = new ShareLayout(shareRoot);
@@ -65,6 +174,7 @@ public partial class MainViewModel : ObservableObject
         _shortcutCatalog = new ShortcutCatalogService(_layout);
         _bloatwareCatalog = new BloatwareCatalogService(_layout);
         _itemDefaultsStore = new ItemDefaultsStore(_layout);
+        _statisticsService = new DeploymentStatisticsService(_layout);
     }
 
     private IEnumerable<SessionItemViewModel> AllItems => Installers.Concat(Shortcuts).Concat(Settings).Concat(Bloatware);
@@ -155,7 +265,18 @@ public partial class MainViewModel : ObservableObject
                 Bloatware.Add(new SessionItemViewModel(item, isDefault: isDefault));
             }
 
+            foreach (var item in AllItems)
+            {
+                item.PropertyChanged -= OnItemPropertyChanged;
+                item.PropertyChanged += OnItemPropertyChanged;
+            }
+            InstallerCount = Installers.Count;
+            ShortcutCount = Shortcuts.Count;
+            UnconfiguredCount = Installers.Count(i => !i.IsConfigured);
+            UpdateSelectionSummary();
+
             StatusMessage = "Klaar om te starten.";
+            _ = RefreshStatisticsAsync();
         }
         catch (Exception ex)
         {
@@ -170,6 +291,58 @@ public partial class MainViewModel : ObservableObject
 
     [RelayCommand]
     private Task ReloadAsync() => LoadAsync();
+
+    private void OnItemPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(SessionItemViewModel.IsSelected)) UpdateSelectionSummary();
+    }
+
+    private void UpdateSelectionSummary()
+    {
+        int Count(IEnumerable<SessionItemViewModel> items) => items.Count(i => i.IsSelected && i.IsConfigured);
+        var software = Count(Installers);
+        var shortcuts = Count(Shortcuts);
+        var settings = Count(Settings);
+        var bloatware = Count(Bloatware);
+        SelectedCount = software + shortcuts + settings + bloatware;
+        SelectionSummaryText = $"{SelectedCount} items · {software} software, {shortcuts} snelkoppelingen, "
+            + $"{settings} instellingen, {bloatware} bloatware";
+    }
+
+    [RelayCommand(CanExecute = nameof(CanNavigate))]
+    private void ShowSelection() => CurrentScreen = AppScreen.Selection;
+
+    [RelayCommand(CanExecute = nameof(CanNavigate))]
+    private void BackToStart() => CurrentScreen = AppScreen.Start;
+
+    private bool CanNavigate() => !IsRunning;
+
+    [RelayCommand]
+    private void OpenLog()
+    {
+        if (LogPath is null) return;
+        try
+        {
+            Process.Start(new ProcessStartInfo(LogPath) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Kon het logbestand niet openen: {ex.Message}", "Log bekijken", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    /// <summary>Progress bar, current-item line and phase blocks of the "Installeren" screen.</summary>
+    private void UpdateRunProgress()
+    {
+        foreach (var phase in Phases) phase.Update(_sessionItems);
+
+        var total = _sessionItems.Count;
+        var done = _sessionItems.Count(i => i.Status is ItemStatus.Succeeded or ItemStatus.Failed or ItemStatus.AlreadyInstalled);
+        ProgressPercent = total == 0 ? 0 : Math.Round(100.0 * done / total);
+        ProgressText = $"{done} van {total} items klaar";
+        var running = _sessionItems.FirstOrDefault(i => i.Status == ItemStatus.Running);
+        CurrentItemText = running is null ? (done == total ? "Afronden..." : "Voorbereiden...") : running.Name;
+    }
 
     private static string GetStableKey(SessionItemViewModel vm) => vm.Kind switch
     {
@@ -190,6 +363,7 @@ public partial class MainViewModel : ObservableObject
         return _logger;
     }
 
+    /// <summary>One click from the start screen (current selection = the defaults unless changed), or "Start" from the selection screen.</summary>
     [RelayCommand(CanExecute = nameof(CanStart))]
     private async Task StartAsync()
     {
@@ -199,9 +373,13 @@ public partial class MainViewModel : ObservableObject
         try
         {
             var logger = EnsureLogger();
+            LogPath = logger.LogPath;
             _engine ??= new InstallEngine(_shortcutPlacer, logger);
 
             var selected = AllItems.Where(i => i.IsSelected && i.IsConfigured).Select(vm => vm.Model).ToList();
+            _sessionItems = selected;
+            UpdateRunProgress();
+            CurrentScreen = AppScreen.Running;
             var progress = new Progress<SessionItemProgress>(OnProgress);
 
             await _engine.RunAsync(selected, progress, _sessionCts.Token);
@@ -220,10 +398,76 @@ public partial class MainViewModel : ObservableObject
             IsRunning = false;
             _sessionCts.Dispose();
             _sessionCts = null;
+            UpdateSessionSummary();
+            CurrentScreen = AppScreen.Summary;
+            // This pc's own log now exists on the share — it counts from here on.
+            _ = RefreshStatisticsAsync();
         }
     }
 
-    private bool CanStart() => !IsLoading && !IsRunning;
+    /// <summary>Tallies every item that was part of a run (selected now, or with a status from an earlier run/retry).</summary>
+    private void UpdateSessionSummary()
+    {
+        var ranItems = AllItems.Select(vm => vm.Model)
+            .Where(m => m.Status != ItemStatus.Pending || (m.IsSelected && (m.Kind != SessionItemKind.Installer || m.Installer?.IsConfigured == true)))
+            .ToList();
+        var summary = SessionSummary.From(ranItems);
+        SessionSummaryText = summary.ToDisplayString();
+        SessionHadFailures = summary.HasFailures;
+        RebootRequired = summary.RebootNames.Count > 0 || PendingRebootDetector.IsRebootPending();
+
+        SucceededCount = summary.Succeeded;
+        FailedCount = summary.Failed;
+        AlreadyInstalledCount = summary.AlreadyInstalled;
+        RebootCount = summary.RebootNames.Count;
+
+        AttentionItems.Clear();
+        foreach (var vm in AllItems.Where(vm => vm.Status == ItemStatus.Failed || vm.RebootRequired)
+                     .OrderBy(vm => vm.Status == ItemStatus.Failed ? 0 : 1))
+            AttentionItems.Add(vm);
+
+        SummaryTitle = (summary.Failed, RebootRequired) switch
+        {
+            (0, false) => "Klaar: alles is gelukt",
+            (0, true) => "Bijna klaar: nog een herstart",
+            (var f, false) => $"Klaar, maar {f} item{(f == 1 ? "" : "s")} mislukt",
+            (var f, true) => $"Bijna klaar: nog {f} item{(f == 1 ? "" : "s")} en een herstart",
+        };
+        if (RebootRequired)
+            _logger?.WriteLine("Herstart nodig" + (summary.RebootNames.Count > 0 ? $" voor: {string.Join(", ", summary.RebootNames)}." : " (gemeld door Windows)."));
+    }
+
+    private async Task RefreshStatisticsAsync()
+    {
+        try
+        {
+            Statistics = await _statisticsService.LoadAsync();
+        }
+        catch
+        {
+            // Purely informational — an unreadable Logs folder must never block a session.
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanRestart))]
+    private void Restart()
+    {
+        var answer = MessageBox.Show(
+            "De pc wordt binnen 10 seconden herstart. Sla eerst ander werk op.\n\nNu herstarten?",
+            "Pc herstarten", MessageBoxButton.YesNo, MessageBoxImage.Question);
+        if (answer != MessageBoxResult.Yes) return;
+
+        _logger?.WriteLine("Herstart gestart vanuit de app.");
+        Process.Start(new ProcessStartInfo("shutdown.exe", "/r /t 10 /c \"Sabbe's DeployTool: herstart om de installatie af te ronden.\"")
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        });
+    }
+
+    private bool CanRestart() => !IsRunning;
+
+    private bool CanStart() => !IsLoading && !IsRunning && SelectedCount > 0;
 
     [RelayCommand(CanExecute = nameof(IsRunning))]
     private void CancelSession()
@@ -258,6 +502,7 @@ public partial class MainViewModel : ObservableObject
             IsRunning = false;
             _sessionCts.Dispose();
             _sessionCts = null;
+            UpdateSessionSummary();
         }
     }
 
@@ -273,7 +518,9 @@ public partial class MainViewModel : ObservableObject
             DisplayName = installer.IsConfigured ? installer.DisplayName : installer.FileName,
             SilentArgs = installer.SilentArgs,
             Category = installer.Category,
-            DefaultSelected = installer.DefaultSelected
+            DefaultSelected = installer.DefaultSelected,
+            TimeoutMinutes = installer.TimeoutMinutes > 0 ? installer.TimeoutMinutes.ToString() : string.Empty,
+            ExtraSuccessExitCodes = installer.ExtraSuccessExitCodes
         };
 
         var dialog = new InstallerMetadataDialog(dialogViewModel) { Owner = Application.Current.MainWindow };
@@ -296,6 +543,7 @@ public partial class MainViewModel : ObservableObject
     private void OnProgress(SessionItemProgress progress)
     {
         var vm = AllItems.FirstOrDefault(i => i.Model == progress.Item);
-        vm?.ApplyProgress(progress.Status, progress.ErrorMessage);
+        vm?.ApplyProgress(progress.Status, progress.ErrorMessage, progress.RebootRequired);
+        if (CurrentScreen == AppScreen.Running) UpdateRunProgress();
     }
 }

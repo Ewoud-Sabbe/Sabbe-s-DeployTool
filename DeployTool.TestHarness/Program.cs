@@ -18,7 +18,7 @@ var bloatwareCatalog = new BloatwareCatalogService(layout);
 var installers = await installerCatalog.DiscoverAsync();
 Console.WriteLine($"\nGevonden installers ({installers.Count}):");
 foreach (var i in installers)
-    Console.WriteLine($"  [{(i.IsConfigured ? "OK" : "NOG TE CONFIGUREREN")}] {i.FileName} -> \"{i.DisplayName}\" args=\"{i.SilentArgs}\" default={i.DefaultSelected}");
+    Console.WriteLine($"  [{(i.IsConfigured ? "OK" : "NOG TE CONFIGUREREN")}] {i.FileName} -> \"{i.DisplayName}\" args=\"{i.SilentArgs}\" default={i.DefaultSelected} timeout={i.EffectiveTimeout.TotalMinutes}min extraCodes=\"{i.ExtraSuccessExitCodes}\"");
 
 var shortcuts = await shortcutCatalog.DiscoverAsync();
 Console.WriteLine($"\nSnelkoppelingen ({shortcuts.Count}):");
@@ -34,6 +34,10 @@ var bloatware = bloatwareCatalog.GetAll();
 Console.WriteLine($"\nBloatware ({bloatware.Count}):");
 foreach (var b in bloatware)
     Console.WriteLine($"  {b.Name} default={b.DefaultSelected}");
+
+var stats = await new DeploymentStatisticsService(layout).LoadAsync();
+Console.WriteLine($"\nVoorbereide pc's: vandaag {stats.Today}, deze week {stats.ThisWeek}, deze maand {stats.ThisMonth}, dit jaar {stats.ThisYear}");
+Console.WriteLine($"Herstart in behandeling op deze pc: {(PendingRebootDetector.IsRebootPending() ? "ja" : "nee")}");
 
 // Discovery-only by default: actually running the session executes every setting and
 // bloatware removal on THIS machine (power settings, time resync, McAfee/NordVPN uninstall...).

@@ -35,6 +35,8 @@ public sealed class InstallerCatalogService(ShareLayout layout, InstallerMetadat
                     SilentArgs = def.SilentArgs,
                     Category = def.Category,
                     DefaultSelected = def.DefaultSelected,
+                    TimeoutMinutes = def.TimeoutMinutes,
+                    ExtraSuccessExitCodes = def.ExtraSuccessExitCodes ?? string.Empty,
                 });
             }
             else

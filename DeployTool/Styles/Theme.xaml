@@ -20,6 +20,43 @@
     <SolidColorBrush x:Key="AccentPressedBrush" Color="#2455B8"/>
     <SolidColorBrush x:Key="AccentSoftBrush" Color="#EFF4FE"/>
 
+    <!-- ===== Sabbetech branding (from sabbetech.be) ===== -->
+    <Color x:Key="BrandDarkColor">#0A0B0D</Color>
+    <SolidColorBrush x:Key="BrandDarkBrush" Color="#0A0B0D"/>
+    <SolidColorBrush x:Key="BrandCyanBrush" Color="#3FD0D4"/>
+
+    <!-- The S logo as vector art, same paths as the sabbetech.be favicon (viewBox 0 0 48 48).
+         The site masks the cyan slash where the S runs; on the solid badge a background-coloured
+         halo under the white S gives the same gap. -->
+    <DrawingImage x:Key="SabbeLogo">
+        <DrawingImage.Drawing>
+            <DrawingGroup>
+                <GeometryDrawing Brush="#0A0B0D">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="0,0,48,48" RadiusX="10" RadiusY="10"/>
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <DrawingGroup Transform="0.8,0,0,0.8,4.8,4.8">
+                    <GeometryDrawing Geometry="M29.6,3 L18.4,45">
+                        <GeometryDrawing.Pen>
+                            <Pen Brush="#3FD0D4" Thickness="3.5" StartLineCap="Round" EndLineCap="Round"/>
+                        </GeometryDrawing.Pen>
+                    </GeometryDrawing>
+                    <GeometryDrawing Geometry="M35,10 L13,18 L35,30 L13,38">
+                        <GeometryDrawing.Pen>
+                            <Pen Brush="#0A0B0D" Thickness="8" StartLineCap="Round" EndLineCap="Round" LineJoin="Round"/>
+                        </GeometryDrawing.Pen>
+                    </GeometryDrawing>
+                    <GeometryDrawing Geometry="M35,10 L13,18 L35,30 L13,38">
+                        <GeometryDrawing.Pen>
+                            <Pen Brush="White" Thickness="5" StartLineCap="Round" EndLineCap="Round" LineJoin="Round"/>
+                        </GeometryDrawing.Pen>
+                    </GeometryDrawing>
+                </DrawingGroup>
+            </DrawingGroup>
+        </DrawingImage.Drawing>
+    </DrawingImage>
+
     <!-- Status -->
     <SolidColorBrush x:Key="SuccessBrush" Color="#12B76A"/>
     <SolidColorBrush x:Key="SuccessSoftBrush" Color="#ECFDF3"/>

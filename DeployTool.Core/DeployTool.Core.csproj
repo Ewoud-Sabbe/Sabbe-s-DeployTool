@@ -23,6 +23,8 @@
        otherwise have to travel over the network on every launch. -->
   <ItemGroup>
     <Reference Include="System.Web.Extensions" />
+    <!-- For `dynamic` (Windows Update Agent COM API) — also part of .NET Framework itself. -->
+    <Reference Include="Microsoft.CSharp" />
   </ItemGroup>
 
 </Project>

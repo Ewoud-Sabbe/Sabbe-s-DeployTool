@@ -1,15 +1,17 @@
-# DeployTool — PC Voorinstallatie
+# Sabbe's DeployTool
 
-Windows-app (WPF/.NET) om nieuwe of te herinstalleren pc's in één keer voor te installeren: software installeren, snelkoppelingen plaatsen en Windows-instellingen toepassen. Draait rechtstreeks vanaf een fileserver-share, zonder lokale installatie.
+Windows-app (WPF/.NET) van [sabbetech.be](https://sabbetech.be) om nieuwe of te herinstalleren pc's in één keer voor te installeren: software installeren, snelkoppelingen plaatsen en Windows-instellingen toepassen. Draait rechtstreeks vanaf een fileserver-share, zonder lokale installatie.
 
 ## Hoe het werkt
 
 1. De app verbindt bij opstarten met de fileserver-share en scant `Installers\` en `Shortcuts\`.
-2. De header toont de computernaam en de Windows-versie (bv. *Windows 11 Pro, versie 26H2 (build 26300.9711)*). Windows 11 meldt zichzelf in het register nog als "Windows 10" — de app corrigeert dat op basis van het buildnummer (22000+).
-3. Je krijgt één scherm met vier secties: **Software**, **Snelkoppelingen**, **Instellingen**, **Bloatware** — elk aanvinkbaar, met standaardselectie.
-4. Klik **Start installatie**: geselecteerde items worden sequentieel verwerkt, met live status en een gedetailleerd logpaneel.
-5. Mislukte items krijgen automatisch één nieuwe poging; daarna kan je ze individueel opnieuw proberen via de knop op die rij.
-6. Alles wordt weggeschreven naar een logbestand op de share (`Logs\{computernaam}_{tijdstip}.log`), incrementeel — ook bij een crash blijft er een spoor.
+2. Het **startscherm** toont de computernaam, de Windows-versie, de controles (fileserver, gevonden installers, wat nog te configureren is) en rechts hoeveel pc's er **vandaag, deze week, deze maand en dit jaar** voorbereid zijn plus de laatst voorbereide pc's (zie *Statistieken*). De Windows-versie staat er bv. als *Windows 11 Pro, versie 26H2 (build 26300.9711)*. Windows 11 meldt zichzelf in het register nog als "Windows 10" — de app corrigeert dat op basis van het buildnummer (22000+).
+3. Klik **Start installatie** om meteen te starten met de standaardselectie (onder de knop staat wat er in zit). Wil je iets anders, klik dan eerst **Selectie aanpassen**: dat opent het selectiescherm met vier secties — **Software**, **Instellingen**, **Snelkoppelingen**, **Bloatware** — elk aanvinkbaar.
+4. Het installatiescherm toont de voortgang per fase en een gedetailleerd logpaneel; daarna volgt een samenvatting met wat nog te doen is, de log en (indien nodig) een herstartknop.
+5. Volgorde: snelkoppelingen → instellingen en bloatware → software → de instellingen die de geïnstalleerde software nodig hebben (standaard-apps) → **Windows Update als allerlaatste**.
+6. Mislukte items krijgen automatisch één nieuwe poging; daarna kan je ze individueel opnieuw proberen via de knop op die rij. Uitzondering: een installer die vastliep op de timeout krijgt geen automatische nieuwe poging (die zou opnieuw vastlopen).
+7. Na afloop toont de voettekst een samenvatting (bv. *12 geslaagd, 1 mislukt. Mislukt: 7-Zip.*), in het groen of rood. Heeft iets een herstart nodig (exitcode 3010/1641, Windows Update, of Windows meldt zelf een herstart in behandeling), dan krijgt die rij een **↻ Herstart nodig**-label en verschijnt de knop **Nu herstarten**.
+8. Alles wordt weggeschreven naar een logbestand op de share (`Logs\{computernaam}_{tijdstip}.log`), incrementeel — ook bij een crash blijft er een spoor.
 
 ## Mapstructuur op de fileserver
 
@@ -36,6 +38,8 @@ Klik op **Configureren...** (of **Bewerken...** om een bestaande installer aan t
 - Weergavenaam
 - Silent-install switch (bv. `/S`, `/silent`, `/qn`) — voor `.msi` volstaat meestal `/qn`
 - Categorie (optioneel)
+- Timeout in minuten (optioneel, standaard 30) — reageert de installer na die tijd nog niet (meestal omdat hij onzichtbaar op een klik wacht door een verkeerde silent-switch), dan stopt de app hem samen met al zijn onderliggende processen en gaat de sessie verder
+- Extra geldige exitcodes (optioneel, bv. `1, 2`) — voor installers die bij succes iets anders dan 0 teruggeven. 0, 3010 en 1641 tellen altijd als geslaagd; 3010 en 1641 betekenen ook "herstart nodig"
 - Standaard geselecteerd
 
 Dit wordt centraal opgeslagen in `Config\installers.json` en geldt voor elke pc die de app draait.
@@ -51,6 +55,14 @@ Zet een `.url`-, `.lnk`- of `.exe`-bestand rechtstreeks in `Shortcuts\` op de sh
 Instellingen zijn hardcoded C#-acties in [`DeployTool.Core/Services/SettingsCatalogService.cs`](DeployTool.Core/Services/SettingsCatalogService.cs) — geen JSON-bestand. Voeg een nieuwe `SettingAction` toe aan de lijst (naam + een `Execute`-actie) om een instelling toe te voegen; vereist een codewijziging en herpublicatie. Bloatware-verwijdering (zie verderop) staat in een apart bestand en eigen sectie in de app, niet hier.
 
 **"Printers standaard installeren met Windows Ready Print" uitschakelen** zet dezelfde waarde als de schakelaar in Instellingen > Bluetooth en apparaten > Printers en scanners (`HKLM\SOFTWARE\Policies\Microsoft\Windows NT\Printers\DriverRanking`, `UseWindowsReadyPrintDriverRanking = 0`). Daardoor kiest Windows bij een nieuwe printer weer het stuurprogramma van de fabrikant in plaats van de Microsoft IPP Class Driver. Bewust niet de groepsbeleid-waarde, zodat de schakelaar niet grijs wordt en later nog terug aan kan. Bestaat pas vanaf Windows 11 24H2 met KB5095093; op oudere builds heeft de waarde geen effect. Staat Windows protected print mode aan, dan meldt de instelling een fout (Windows staat het uitschakelen dan niet toe). Die registersleutel is enkel schrijfbaar door SYSTEM (ook Administrators mogen ze alleen lezen); de app schrijft ze daarom via een eenmalige geplande taak die als SYSTEM draait en meteen weer verwijderd wordt. Mogelijk is een herstart nodig voor het effect.
+
+**Standaard-apps: Adobe voor pdf, Google Chrome als browser** draait ná de software (Adobe en Chrome moeten dan geïnstalleerd zijn). Sinds Windows 10 is de eigen keuze van de gebruiker beveiligd met een hash, en Windows 11 blokkeert het schrijven ervan voor .pdf/http/https zelfs met een driver (UCPD). De ondersteunde manier is het beleid *standaard-app-koppelingen*: de app schrijft `C:\ProgramData\DeployTool\DefaultAssociations.xml` en zet `HKLM\SOFTWARE\Policies\Microsoft\Windows\System\DefaultAssociationsConfiguration` naar dat bestand. Gevolgen: het werkt pas **vanaf de volgende aanmelding of herstart**, voor elke gebruiker van de pc, en Windows past het **bij elke aanmelding opnieuw toe** — kiest de klant later zelf een andere pdf-lezer of browser, dan staat Adobe/Chrome na de volgende aanmelding weer als standaard. De app zoekt de Adobe-ProgID zelf op (`Acrobat.Document.DC` voor de 64-bit Acrobat, `AcroExch.Document.DC` voor de oude 32-bit Reader). Ontbreekt Adobe of Chrome, dan wordt de rest toch ingesteld en meldt de rij welk programma niet gevonden werd.
+
+**Windows Update uitvoeren** draait als allerlaatste stap, via de Windows Update Agent (zelfde motor als Instellingen > Windows Update). Inbegrepen: de gewone updates, **"Updates voor andere Microsoft-producten ontvangen"** (de app schakelt dat in, zoals onder Geavanceerde opties) en de **optionele updates** (stuurprogramma's, preview-updates). Niet inbegrepen: upgrades naar een nieuwe Windows-versie (feature updates) en updates die om invoer vragen. De app zoekt tot 3 keer opnieuw (updates komen in golven) en stopt zodra een herstart nodig is — draai het na de herstart eventueel nog eens. Elke update komt in de log, met de foutcode als hij mislukt. Annuleren stopt tussen twee updates; een update die al aan het installeren is, werkt eerst af.
+
+## Statistieken
+
+De tellers rechts in de header tellen het aantal **verschillende** pc's (computernamen) met een sessielog in `Logs\` op de share — vandaag, deze week (vanaf maandag), deze maand en dit jaar. Er is geen apart bestand nodig: de historiek is er dus meteen, ook voor oude sessies. Een pc telt één keer per periode, hoe vaak de tool er ook draaide. Let op: een log ontstaat zodra je op **Start installatie** (of **Opnieuw proberen**) klikt, dus ook een geannuleerde sessie of een test op je eigen pc telt mee. Verwijder zo'n log om hem uit de telling te halen. De tellers worden ververst bij het opstarten en na elke sessie.
 
 ## Bloatware verwijderen (McAfee, NordVPN)
 
@@ -123,4 +135,4 @@ De app target .NET Framework 4.8, dat standaard met Windows 10/11 meegeleverd wo
 
 - **Gelijktijdige configuratie-wijzigingen**: `installers.json` en `item-defaults.json` worden zonder locking gelezen-en-teruggeschreven. Slaan twee pc's tegelijk een wijziging op, dan wint de laatste schrijver en gaat de andere wijziging verloren. In de praktijk geen probleem zolang je de configuratie vanaf één werkpost beheert; de sessies zelf (installeren/uitvoeren) hebben hier geen last van.
 - **Elevatie en gebruikersprofiel**: de app draait verhoogd (UAC). HKCU-instellingen (printer, bureaubladpictogrammen, NumLock) en bureaublad-snelkoppelingen landen in het profiel van het account waarmee de elevatie gebeurde. Op een verse pc waar de ingelogde gebruiker zelf administrator is, is dat hetzelfde account — maar wie eleveert met een *ander* admin-account, zet die instellingen in het verkeerde profiel.
-- **Annuleren kilt geen lopende (un)installer**: de Annuleren-knop stopt het wachten en de rest van de sessie, maar laat een al gestart installatie-/verwijderproces bewust uitlopen — een halverwege afgebroken MSI-installatie is riskanter dan ze laten afwerken.
+- **Annuleren kilt geen lopende (un)installer**: de Annuleren-knop stopt het wachten en de rest van de sessie, maar laat een al gestart installatie-/verwijderproces bewust uitlopen — een halverwege afgebroken MSI-installatie is riskanter dan ze laten afwerken. Enkel bij een **timeout** wordt een installer wel gestopt: dan hangt hij al een half uur en zit hij de volgende installatie in de weg.

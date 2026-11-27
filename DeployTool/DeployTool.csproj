@@ -16,7 +16,19 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\sabbe.ico</ApplicationIcon>
+    <AssemblyTitle>Sabbe's DeployTool</AssemblyTitle>
+    <Product>Sabbe's DeployTool</Product>
+    <Company>Sabbetech</Company>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Window/taskbar icon; dialogs pick it up from the exe automatically. -->
+    <Resource Include="Assets\sabbe.ico" />
+    <None Include="Assets\sabbe-logo.svg" />
+    <None Include="Assets\sabbe-logo-256.png" />
+    <None Include="Assets\sabbetech-apple-touch-icon.png" />
+  </ItemGroup>
 
   <PropertyGroup Condition="'$(Configuration)'=='Release'">
     <DebugType>none</DebugType>

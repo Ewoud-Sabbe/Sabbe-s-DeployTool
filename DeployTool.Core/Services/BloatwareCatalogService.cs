@@ -14,7 +14,7 @@ public sealed class BloatwareCatalogService(ShareLayout layout)
         {
             Name = "McAfee verwijderen",
             DefaultSelected = true,
-            Execute = async ct =>
+            Execute = async ctx =>
             {
                 var installed = UninstallRegistry.FindInstalledPrograms(name => name.IndexOf("mcafee", StringComparison.OrdinalIgnoreCase) >= 0);
                 if (installed.Count == 0) return;
@@ -37,7 +37,7 @@ public sealed class BloatwareCatalogService(ShareLayout layout)
                     var localDir = Path.Combine(Path.GetTempPath(), "PCSetup", "McCleanup");
                     // Background thread: this copies the whole McCleanup folder over the network,
                     // which would otherwise freeze the UI until the first await below.
-                    await Task.Run(() => FileSystemHelpers.CopyDirectory(mccleanupSourceDir, localDir), ct);
+                    await Task.Run(() => FileSystemHelpers.CopyDirectory(mccleanupSourceDir, localDir), ctx.Token);
                     var localMccleanup = Path.Combine(localDir, "mccleanup.exe");
 
                     // Exact same component list McAfee's own StartCleanup.bat passes to McClnUI.exe.
@@ -52,7 +52,7 @@ public sealed class BloatwareCatalogService(ShareLayout layout)
                             WorkingDirectory = localDir,
                         };
                         using var process = Process.Start(psi) ?? throw new InvalidOperationException("kon mccleanup.exe niet starten.");
-                        await process.WaitForExitAsync(ct);
+                        await process.WaitForExitAsync(ctx.Token);
                     }
                     finally
                     {
@@ -72,7 +72,7 @@ public sealed class BloatwareCatalogService(ShareLayout layout)
                 {
                     try
                     {
-                        await UninstallProgramAsync(program, ct);
+                        await UninstallProgramAsync(program, ctx.Token);
                     }
                     catch (Exception ex)
                     {
@@ -89,7 +89,7 @@ public sealed class BloatwareCatalogService(ShareLayout layout)
         {
             Name = "NordVPN verwijderen",
             DefaultSelected = true,
-            Execute = async ct =>
+            Execute = async ctx =>
             {
                 var matches = UninstallRegistry.FindInstalledPrograms(name => name.IndexOf("nordvpn", StringComparison.OrdinalIgnoreCase) >= 0);
 
@@ -98,7 +98,7 @@ public sealed class BloatwareCatalogService(ShareLayout layout)
                 {
                     try
                     {
-                        await UninstallProgramAsync(program, ct);
+                        await UninstallProgramAsync(program, ctx.Token);
                     }
                     catch (Exception ex)
                     {

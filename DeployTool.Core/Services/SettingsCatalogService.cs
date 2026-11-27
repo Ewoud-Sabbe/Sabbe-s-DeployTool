@@ -41,35 +41,35 @@ public sealed class SettingsCatalogService
         {
             Name = "Datum en tijd synchroniseren",
             DefaultSelected = true,
-            Execute = async ct =>
+            Execute = async ctx =>
             {
                 // w32tm /resync needs the W32Time service running — on a fresh client it's
                 // Manual (Triggered) and often stopped, which fails resync with 0x80070426.
-                var status = await RunAsync("sc.exe", "query w32time", ct);
+                var status = await RunAsync("sc.exe", "query w32time", ctx.Token);
                 if (status.IndexOf("RUNNING", StringComparison.OrdinalIgnoreCase) < 0)
                 {
-                    await RunAsync("sc.exe", "start w32time", ct);
+                    await RunAsync("sc.exe", "start w32time", ctx.Token);
                     for (var i = 0; i < 10; i++)
                     {
-                        await Task.Delay(300, ct);
-                        status = await RunAsync("sc.exe", "query w32time", ct);
+                        await Task.Delay(300, ctx.Token);
+                        status = await RunAsync("sc.exe", "query w32time", ctx.Token);
                         if (status.IndexOf("RUNNING", StringComparison.OrdinalIgnoreCase) >= 0) break;
                     }
                 }
 
-                await RunAsync("w32tm.exe", "/resync", ct);
+                await RunAsync("w32tm.exe", "/resync", ctx.Token);
             }
         },
         new SettingAction
         {
             Name = "Aan/uit-knop op \"Afsluiten\" zetten",
             DefaultSelected = true,
-            Execute = async ct =>
+            Execute = async ctx =>
             {
                 // The classic Control Panel "power buttons" page applies to every power scheme
                 // on the machine, not just the active one — set it everywhere so both the
                 // modern Settings app and Control Panel show the same value.
-                var list = await RunAsync("powercfg.exe", "/list", ct);
+                var list = await RunAsync("powercfg.exe", "/list", ctx.Token);
                 var guids = Regex.Matches(list, @"Power Scheme GUID:\s*([0-9a-fA-F-]{36})")
                     .Cast<Match>()
                     .Select(m => m.Groups[1].Value)
@@ -80,11 +80,11 @@ public sealed class SettingsCatalogService
 
                 foreach (var guid in guids)
                 {
-                    await RunAsync("powercfg.exe", $"/setacvalueindex {guid} sub_buttons pbuttonaction 3", ct);
-                    await RunAsync("powercfg.exe", $"/setdcvalueindex {guid} sub_buttons pbuttonaction 3", ct);
+                    await RunAsync("powercfg.exe", $"/setacvalueindex {guid} sub_buttons pbuttonaction 3", ctx.Token);
+                    await RunAsync("powercfg.exe", $"/setdcvalueindex {guid} sub_buttons pbuttonaction 3", ctx.Token);
                 }
 
-                await RunAsync("powercfg.exe", "/setactive scheme_current", ct);
+                await RunAsync("powercfg.exe", "/setactive scheme_current", ctx.Token);
             }
         },
         new SettingAction
@@ -106,7 +106,7 @@ public sealed class SettingsCatalogService
         {
             Name = "\"Printers standaard installeren met Windows Ready Print\" uitschakelen",
             DefaultSelected = true,
-            Execute = async ct =>
+            Execute = async ctx =>
             {
                 // Windows won't let Ready Print be turned off while Windows protected print mode is on.
                 using (var baseKey = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64))
@@ -124,8 +124,24 @@ public sealed class SettingsCatalogService
                 // access), hence the SYSTEM detour.
                 await SystemRegistryWriter.SetDwordAsync(
                     @"SOFTWARE\Policies\Microsoft\Windows NT\Printers\DriverRanking",
-                    "UseWindowsReadyPrintDriverRanking", 0, ct);
+                    "UseWindowsReadyPrintDriverRanking", 0, ctx.Token);
             }
+        },
+
+        // --- Na de software (volgorde telt: Windows Update als allerlaatste) ---
+        new SettingAction
+        {
+            Name = "Standaard-apps: Adobe voor pdf, Google Chrome als browser",
+            DefaultSelected = true,
+            Phase = SettingPhase.AfterInstallers, // Adobe and Chrome must be installed first.
+            Execute = DefaultAppsService.ApplyAsync
+        },
+        new SettingAction
+        {
+            Name = "Windows Update uitvoeren (incl. optionele updates en andere Microsoft-producten)",
+            DefaultSelected = true,
+            Phase = SettingPhase.AfterInstallers,
+            Execute = WindowsUpdateService.RunAsync
         },
     ];
 

@@ -37,6 +37,9 @@ public partial class SessionItemViewModel : ObservableObject
     [ObservableProperty]
     private string? errorMessage;
 
+    [ObservableProperty]
+    private bool rebootRequired;
+
     public SessionItemViewModel(SessionItem model, bool isConfigured = true, bool isDefault = false)
     {
         Model = model;
@@ -48,9 +51,10 @@ public partial class SessionItemViewModel : ObservableObject
 
     partial void OnIsSelectedChanged(bool value) => Model.IsSelected = value;
 
-    public void ApplyProgress(ItemStatus newStatus, string? error)
+    public void ApplyProgress(ItemStatus newStatus, string? error, bool needsReboot)
     {
         Status = newStatus;
         ErrorMessage = error;
+        RebootRequired = needsReboot;
     }
 }

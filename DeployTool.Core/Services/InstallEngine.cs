@@ -9,7 +9,9 @@ namespace DeployTool.Core.Services;
 
 /// <summary>
 /// Executes a session: shortcuts and settings run first (fast, no retry), then installers run
-/// in order — copy to a per-item temp folder, silent install, cleanup, 1x retry on failure.
+/// in order — copy to a per-item temp folder, silent install, cleanup, 1x retry on failure —
+/// and finally the settings that need the installed software (default apps) or should come
+/// last (Windows Update).
 /// While one installer runs (local, no network use), the next one's copy is already prefetched
 /// in the background so the network link isn't sitting idle during a multi-minute install.
 /// </summary>
@@ -18,6 +20,7 @@ public sealed class InstallEngine(ShortcutPlacementService shortcutPlacer, Sessi
     // MSI success codes: 0 = OK, 3010 = success but reboot required,
     // 1641 = success and a reboot was initiated (some .exe installers return this too).
     private static readonly HashSet<int> SuccessExitCodes = [0, 3010, 1641];
+    private static readonly HashSet<int> RebootExitCodes = [3010, 1641];
 
     // INSTALLSTATE values (msi.h) that mean the product is present on the machine.
     private static readonly HashSet<int> InstalledProductStates = [3, 4, 5]; // LOCAL, SOURCE, DEFAULT
@@ -46,7 +49,9 @@ public sealed class InstallEngine(ShortcutPlacementService shortcutPlacer, Sessi
                 await RunShortcutAsync(item, progress, ct);
             }
 
-            foreach (var item in items.Where(i => i.Kind is SessionItemKind.Setting or SessionItemKind.Bloatware && i.IsSelected))
+            var settingItems = items.Where(i => i.Kind is SessionItemKind.Setting or SessionItemKind.Bloatware && i.IsSelected).ToList();
+
+            foreach (var item in settingItems.Where(i => i.Setting?.Phase != SettingPhase.AfterInstallers))
             {
                 ct.ThrowIfCancellationRequested();
                 await RunSettingAsync(item, progress, ct);
@@ -54,7 +59,13 @@ public sealed class InstallEngine(ShortcutPlacementService shortcutPlacer, Sessi
 
             await RunInstallersPipelinedAsync(installerItems, firstPrepare, progress, ct);
 
-            logger?.WriteLine("Sessie voltooid.");
+            foreach (var item in settingItems.Where(i => i.Setting?.Phase == SettingPhase.AfterInstallers))
+            {
+                ct.ThrowIfCancellationRequested();
+                await RunSettingAsync(item, progress, ct);
+            }
+
+            logger?.WriteLine("Sessie voltooid. " + SessionSummary.From(selected).ToDisplayString());
         }
         catch (OperationCanceledException)
         {
@@ -121,8 +132,8 @@ public sealed class InstallEngine(ShortcutPlacementService shortcutPlacer, Sessi
                 // this item's install instead of only starting once the install is done.
                 nextPrepare = i + 1 < installerItems.Count ? PrepareAsync(installerItems[i + 1], ct) : null;
 
-                var (status, detail) = await InstallWithRetryAsync(item, prepared, ct);
-                Report(item, status, progress, detail);
+                var outcome = await InstallWithRetryAsync(item, prepared, ct);
+                Report(item, outcome.Status, progress, outcome.Detail, outcome.RebootRequired);
             }
         }
         finally
@@ -141,21 +152,29 @@ public sealed class InstallEngine(ShortcutPlacementService shortcutPlacer, Sessi
     {
         Report(item, ItemStatus.Running, progress);
         var prepared = await PrepareAsync(item, ct);
-        var (status, detail) = await InstallWithRetryAsync(item, prepared, ct);
-        Report(item, status, progress, detail);
+        var outcome = await InstallWithRetryAsync(item, prepared, ct);
+        Report(item, outcome.Status, progress, outcome.Detail, outcome.RebootRequired);
     }
 
-    private async Task<(ItemStatus Status, string? Detail)> InstallWithRetryAsync(SessionItem item, PrepareOutcome prepared, CancellationToken ct)
+    private sealed record InstallOutcome(ItemStatus Status, string? Detail, bool RebootRequired = false, bool TimedOut = false);
+
+    private async Task<InstallOutcome> InstallWithRetryAsync(SessionItem item, PrepareOutcome prepared, CancellationToken ct)
     {
-        var (status, detail) = await ExecutePreparedAsync(item, prepared, ct);
-        if (status == ItemStatus.Failed)
+        var outcome = await ExecutePreparedAsync(item, prepared, ct);
+        if (outcome.Status == ItemStatus.Failed && outcome.TimedOut)
         {
-            logger?.WriteLine($"[{item.Name}] Eerste poging mislukt ({detail}) — automatische nieuwe poging wordt gestart.");
+            // An installer that hung once (typically waiting on a dialog nobody sees) will hang
+            // again — retrying would only block the session for another full timeout.
+            logger?.WriteLine($"[{item.Name}] Geen automatische nieuwe poging na een timeout — controleer de silent-switch.");
+        }
+        else if (outcome.Status == ItemStatus.Failed)
+        {
+            logger?.WriteLine($"[{item.Name}] Eerste poging mislukt ({outcome.Detail}) — automatische nieuwe poging wordt gestart.");
             var retryPrepared = await PrepareAsync(item, ct);
-            (status, detail) = await ExecutePreparedAsync(item, retryPrepared, ct);
+            outcome = await ExecutePreparedAsync(item, retryPrepared, ct);
         }
 
-        return (status, detail);
+        return outcome;
     }
 
     /// <summary>Result of the network-bound half of an install: either a short-circuit outcome
@@ -163,7 +182,7 @@ public sealed class InstallEngine(ShortcutPlacementService shortcutPlacer, Sessi
     private sealed class PrepareOutcome
     {
         public required string TempDir { get; init; }
-        public (ItemStatus Status, string? Detail)? Completed { get; init; }
+        public InstallOutcome? Completed { get; init; }
         public string? LocalPath { get; init; }
         public string? MsiLogPath { get; init; }
     }
@@ -188,7 +207,7 @@ public sealed class InstallEngine(ShortcutPlacementService shortcutPlacer, Sessi
             if (alreadyInstalled is { } alreadyInstalledMessage)
             {
                 logger?.WriteLine($"[{item.Name}] {alreadyInstalledMessage}");
-                return new PrepareOutcome { TempDir = tempDir, Completed = (ItemStatus.AlreadyInstalled, alreadyInstalledMessage) };
+                return new PrepareOutcome { TempDir = tempDir, Completed = new InstallOutcome(ItemStatus.AlreadyInstalled, alreadyInstalledMessage) };
             }
 
             var localPath = Path.Combine(tempDir, installer.FileName);
@@ -211,12 +230,12 @@ public sealed class InstallEngine(ShortcutPlacementService shortcutPlacer, Sessi
         catch (Exception ex)
         {
             logger?.WriteLine($"[{item.Name}] Fout tijdens kopiëren: {ex.Message}");
-            return new PrepareOutcome { TempDir = tempDir, Completed = (ItemStatus.Failed, ex.Message) };
+            return new PrepareOutcome { TempDir = tempDir, Completed = new InstallOutcome(ItemStatus.Failed, ex.Message) };
         }
     }
 
     /// <summary>Runs the already-copied installer (or resolves a short-circuit outcome from Prepare) and cleans up its temp folder.</summary>
-    private async Task<(ItemStatus Status, string? Detail)> ExecutePreparedAsync(SessionItem item, PrepareOutcome prepared, CancellationToken ct)
+    private async Task<InstallOutcome> ExecutePreparedAsync(SessionItem item, PrepareOutcome prepared, CancellationToken ct)
     {
         if (prepared.Completed is { } completed)
         {
@@ -226,21 +245,43 @@ public sealed class InstallEngine(ShortcutPlacementService shortcutPlacer, Sessi
 
         try
         {
-            var psi = BuildProcessStartInfo(prepared.LocalPath!, item.Installer!.SilentArgs, prepared.MsiLogPath);
+            var installer = item.Installer!;
+            var psi = BuildProcessStartInfo(prepared.LocalPath!, installer.SilentArgs, prepared.MsiLogPath);
+            var timeout = installer.EffectiveTimeout;
+            var extraSuccessCodes = installer.ParseExtraSuccessExitCodes();
 
-            logger?.WriteLine($"[{item.Name}] Installer starten: \"{psi.FileName}\" {psi.Arguments}");
+            logger?.WriteLine($"[{item.Name}] Installer starten (timeout {timeout.TotalMinutes:N0} min): \"{psi.FileName}\" {psi.Arguments}");
             var runStopwatch = Stopwatch.StartNew();
             using var process = Process.Start(psi) ?? throw new InvalidOperationException("Kon installer niet starten.");
-            await process.WaitForExitAsync(ct);
+
+            using (var timeoutCts = new CancellationTokenSource(timeout))
+            using (var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct, timeoutCts.Token))
+            {
+                try
+                {
+                    await process.WaitForExitAsync(linkedCts.Token);
+                }
+                catch (OperationCanceledException) when (timeoutCts.IsCancellationRequested && !ct.IsCancellationRequested)
+                {
+                    // Hung installers usually sit on an invisible dialog. Kill the whole tree so
+                    // the next install doesn't collide with it (msiexec 1618 = another install busy).
+                    logger?.WriteLine($"[{item.Name}] Geen antwoord na {timeout.TotalMinutes:N0} min — installer (en onderliggende processen) wordt gestopt.");
+                    ProcessTreeKiller.TryKill(process, logger);
+                    var detail = $"Timeout na {timeout.TotalMinutes:N0} min — de installer wachtte waarschijnlijk op invoer (klopt de silent-switch?).";
+                    return new InstallOutcome(ItemStatus.Failed, detail, TimedOut: true);
+                }
+            }
             runStopwatch.Stop();
 
-            var success = SuccessExitCodes.Contains(process.ExitCode);
-            logger?.WriteLine($"[{item.Name}] Installer afgesloten met exitcode {process.ExitCode} na {runStopwatch.Elapsed.TotalSeconds:N1}s "
-                + $"— {(success ? "geslaagd" : "mislukt")}.");
+            var exitCode = process.ExitCode;
+            var success = SuccessExitCodes.Contains(exitCode) || extraSuccessCodes.Contains(exitCode);
+            var reboot = success && RebootExitCodes.Contains(exitCode);
+            logger?.WriteLine($"[{item.Name}] Installer afgesloten met exitcode {exitCode} na {runStopwatch.Elapsed.TotalSeconds:N1}s "
+                + $"— {(success ? "geslaagd" : "mislukt")}{(reboot ? ", herstart nodig" : "")}.");
 
-            if (success) return (ItemStatus.Succeeded, null);
+            if (success) return new InstallOutcome(ItemStatus.Succeeded, reboot ? "Herstart nodig om de installatie af te ronden." : null, reboot);
 
-            var error = $"Installer gaf exitcode {process.ExitCode}";
+            var error = $"Installer gaf exitcode {exitCode}";
             if (prepared.MsiLogPath is not null && File.Exists(prepared.MsiLogPath))
             {
                 var savedLogPath = PersistMsiLog(item.Name, prepared.MsiLogPath);
@@ -251,7 +292,7 @@ public sealed class InstallEngine(ShortcutPlacementService shortcutPlacer, Sessi
                 }
             }
 
-            return (ItemStatus.Failed, error);
+            return new InstallOutcome(ItemStatus.Failed, error);
         }
         catch (OperationCanceledException)
         {
@@ -261,7 +302,7 @@ public sealed class InstallEngine(ShortcutPlacementService shortcutPlacer, Sessi
         catch (Exception ex)
         {
             logger?.WriteLine($"[{item.Name}] Fout tijdens installatie: {ex.Message}");
-            return (ItemStatus.Failed, ex.Message);
+            return new InstallOutcome(ItemStatus.Failed, ex.Message);
         }
         finally
         {
@@ -296,11 +337,21 @@ public sealed class InstallEngine(ShortcutPlacementService shortcutPlacer, Sessi
         {
             var setting = item.Setting ?? throw new InvalidOperationException($"'{item.Name}' heeft geen instelling-actie.");
             logger?.WriteLine($"[{item.Name}] Instelling toepassen...");
+            var context = new SettingContext(ct, message => logger?.WriteLine($"[{item.Name}] {message}"));
             var stopwatch = Stopwatch.StartNew();
-            await setting.Execute(ct);
+            try
+            {
+                await setting.Execute(context);
+            }
+            finally
+            {
+                // Also when the setting fails halfway (e.g. some Windows updates installed, others not).
+                item.RebootRequired = context.RebootRequested;
+            }
             stopwatch.Stop();
-            logger?.WriteLine($"[{item.Name}] Instelling toegepast in {stopwatch.Elapsed.TotalMilliseconds:N0}ms.");
-            Report(item, ItemStatus.Succeeded, progress);
+            logger?.WriteLine($"[{item.Name}] Instelling toegepast in {stopwatch.Elapsed.TotalMilliseconds:N0}ms"
+                + (context.RebootRequested ? " — herstart nodig." : "."));
+            Report(item, ItemStatus.Succeeded, progress, context.RebootRequested ? "Herstart nodig." : null, context.RebootRequested);
         }
         catch (OperationCanceledException)
         {
@@ -310,15 +361,16 @@ public sealed class InstallEngine(ShortcutPlacementService shortcutPlacer, Sessi
         catch (Exception ex)
         {
             logger?.WriteLine($"[{item.Name}] Fout bij toepassen instelling: {ex.Message}");
-            Report(item, ItemStatus.Failed, progress, ex.Message);
+            Report(item, ItemStatus.Failed, progress, ex.Message, item.RebootRequired);
         }
     }
 
-    private void Report(SessionItem item, ItemStatus status, IProgress<SessionItemProgress>? progress, string? detail = null)
+    private void Report(SessionItem item, ItemStatus status, IProgress<SessionItemProgress>? progress, string? detail = null, bool rebootRequired = false)
     {
         item.Status = status;
         item.ErrorMessage = detail;
-        progress?.Report(new SessionItemProgress(item, status, detail));
+        item.RebootRequired = rebootRequired;
+        progress?.Report(new SessionItemProgress(item, status, detail, rebootRequired));
         logger?.Write(new SessionLogEntry(DateTimeOffset.Now, item.Kind, item.Name, status, detail));
     }
 
