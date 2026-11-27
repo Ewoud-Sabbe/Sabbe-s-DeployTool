@@ -7,7 +7,17 @@
         xmlns:conv="clr-namespace:DeployTool.Converters"
         mc:Ignorable="d"
         Title="Sabbe's DeployTool" Height="800" Width="1200" MinHeight="680" MinWidth="1000"
-        WindowStartupLocation="CenterScreen" Icon="Assets/sabbe.ico">
+        WindowStartupLocation="CenterScreen" Icon="Assets/sabbe.ico"
+        Background="{StaticResource WindowBackgroundBrush}" Foreground="{StaticResource TextPrimaryBrush}"
+        FontFamily="{StaticResource AppFontFamily}">
+
+    <!-- No Windows title bar: the app header is the caption (drag, double-click to maximize,
+         right-click for the system menu) and carries its own minimize/maximize/close buttons.
+         The 1 px bottom glass keeps the DWM drop shadow. -->
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="64" ResizeBorderThickness="6" GlassFrameThickness="0,0,0,1"
+                      CornerRadius="0" UseAeroCaptionButtons="False"/>
+    </WindowChrome.WindowChrome>
 
     <!--
         Variant C: start screen with one-click start (default selection) -> optional selection
@@ -97,7 +107,7 @@
         </Style>
 
         <Style x:Key="StatTile" TargetType="Border">
-            <Setter Property="Background" Value="#F9FAFB"/>
+            <Setter Property="Background" Value="{StaticResource SubtleSurfaceBrush}"/>
             <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="CornerRadius" Value="14"/>
@@ -180,14 +190,73 @@
         <Style x:Key="SelectionCard" TargetType="Border" BasedOn="{StaticResource Card}">
             <Setter Property="Padding" Value="18,14,18,8"/>
         </Style>
+
+        <!-- Window caption buttons, sized and drawn like the Windows 11 ones. -->
+        <Style x:Key="CaptionButton" TargetType="Button">
+            <Setter Property="Width" Value="46"/>
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets"/>
+            <Setter Property="FontSize" Value="10"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="True"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bg" Background="{TemplateBinding Background}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="{StaticResource SurfaceHoverBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="{StaticResource SurfacePressedBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="CloseCaptionButton" TargetType="Button" BasedOn="{StaticResource CaptionButton}">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bg" Background="{TemplateBinding Background}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="#C42B1C"/>
+                                <Setter Property="Foreground" Value="White"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="#A82B1F"/>
+                                <Setter Property="Foreground" Value="White"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
 
-    <Grid>
+    <Grid x:Name="RootGrid" ClipToBounds="True">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
+
+        <!-- ===== Big, faint S logo behind everything (bottom right, partly off-window) ===== -->
+        <!-- A zero-size canvas pinned to the bottom-right corner, so the 1100 px logo never takes
+             part in layout and keeps the same spot at any window size (RootGrid clips it). -->
+        <Canvas Grid.RowSpan="3" Width="0" Height="0" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                IsHitTestVisible="False">
+            <Image Source="{StaticResource SabbeWatermark}" Width="1100" Height="1100" Stretch="Fill"
+                   Canvas.Left="-900" Canvas.Top="-840" Opacity="0.12"/>
+        </Canvas>
 
         <!-- ===== Header: app + pc on the left, stepper in the middle (hidden on the start screen) ===== -->
         <Border Grid.Row="0" Background="{StaticResource CardBackgroundBrush}" BorderBrush="{StaticResource BorderBrush}"
@@ -233,7 +302,7 @@
                                 <Border x:Name="Line" Width="64" Height="2" Margin="14,0" Background="{StaticResource BorderBrush}"
                                         Visibility="{Binding IsFirst, Converter={StaticResource InverseBoolToVisibility}}"/>
                                 <Border x:Name="Circle" Width="28" Height="28" CornerRadius="14" BorderThickness="1.5"
-                                        BorderBrush="{StaticResource BorderHoverBrush}" Background="White">
+                                        BorderBrush="{StaticResource BorderHoverBrush}" Background="Transparent">
                                     <Grid>
                                         <TextBlock x:Name="Num" Text="{Binding Number}" FontSize="12.5" FontWeight="SemiBold"
                                                    Foreground="{StaticResource TextSecondaryBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
@@ -248,7 +317,7 @@
                                 <DataTrigger Binding="{Binding State}" Value="Active">
                                     <Setter TargetName="Circle" Property="Background" Value="{StaticResource AccentBrush}"/>
                                     <Setter TargetName="Circle" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
-                                    <Setter TargetName="Num" Property="Foreground" Value="White"/>
+                                    <Setter TargetName="Num" Property="Foreground" Value="{StaticResource OnAccentBrush}"/>
                                     <Setter TargetName="Label" Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
                                     <Setter TargetName="Line" Property="Background" Value="{StaticResource SuccessBrush}"/>
                                 </DataTrigger>
@@ -264,6 +333,17 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
+
+                <!-- Caption buttons in the top-right corner (negative margin undoes the header padding). -->
+                <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top"
+                            Margin="0,-14,-32,0">
+                    <Button Style="{StaticResource CaptionButton}" Content="&#xE921;" ToolTip="Minimaliseren"
+                            AutomationProperties.Name="Minimaliseren" Click="MinimizeButton_Click"/>
+                    <Button x:Name="MaxButton" Style="{StaticResource CaptionButton}" Content="&#xE922;" ToolTip="Maximaliseren"
+                            AutomationProperties.Name="Maximaliseren" Click="MaximizeButton_Click"/>
+                    <Button Style="{StaticResource CloseCaptionButton}" Content="&#xE8BB;" ToolTip="Sluiten"
+                            AutomationProperties.Name="Sluiten" Click="CloseButton_Click"/>
+                </StackPanel>
             </Grid>
         </Border>
 
@@ -329,8 +409,8 @@
                     <UniformGrid Columns="2" Visibility="{Binding Statistics, Converter={StaticResource NullToCollapsed}}">
                         <Border Style="{StaticResource StatTile}" Background="{StaticResource AccentBrush}" BorderBrush="{StaticResource AccentBrush}">
                             <StackPanel>
-                                <TextBlock Text="Vandaag" Foreground="#E0E9FD" FontSize="13" FontWeight="SemiBold"/>
-                                <TextBlock Text="{Binding Statistics.Today}" Foreground="White" FontSize="40" FontWeight="Bold"/>
+                                <TextBlock Text="Vandaag" Foreground="{StaticResource OnAccentBrush}" FontSize="13" FontWeight="SemiBold"/>
+                                <TextBlock Text="{Binding Statistics.Today}" Foreground="{StaticResource OnAccentBrush}" FontSize="40" FontWeight="Bold"/>
                             </StackPanel>
                         </Border>
                         <Border Style="{StaticResource StatTile}">
@@ -513,7 +593,7 @@
                                 </DataTrigger>
                                 <DataTrigger Binding="{Binding Status}" Value="Running">
                                     <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource RunningBrush}"/>
-                                    <Setter TargetName="Box" Property="Background" Value="#FFFCF5"/>
+                                    <Setter TargetName="Box" Property="Background" Value="#14F5B547"/>
                                     <Setter TargetName="Num" Property="Visibility" Value="Collapsed"/>
                                     <Setter TargetName="Sym" Property="Visibility" Value="Visible"/>
                                 </DataTrigger>
@@ -574,7 +654,7 @@
                     <Button DockPanel.Dock="Left" Content="Terug naar start" Style="{StaticResource SecondaryButton}" Command="{Binding BackToStartCommand}"/>
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                         <Button Content="Log bekijken" Style="{StaticResource SecondaryButton}" Margin="0,0,10,0" Command="{Binding OpenLogCommand}"/>
-                        <Button Content="↻ Nu herstarten" Style="{StaticResource BigPrimaryButton}" Background="{StaticResource RunningBrush}"
+                        <Button Content="↻ Nu herstarten" Style="{StaticResource BigPrimaryButton}"
                                 Visibility="{Binding RebootRequired, Converter={StaticResource BoolToVisibility}}"
                                 Command="{Binding RestartCommand}"/>
                     </StackPanel>

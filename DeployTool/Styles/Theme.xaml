@@ -1,24 +1,30 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
-    <!-- ===== Palette ===== -->
-    <SolidColorBrush x:Key="WindowBackgroundBrush" Color="#F4F5F7"/>
-    <SolidColorBrush x:Key="CardBackgroundBrush" Color="#FFFFFF"/>
-    <SolidColorBrush x:Key="BorderBrush" Color="#E3E5E9"/>
-    <SolidColorBrush x:Key="BorderHoverBrush" Color="#C9CDD4"/>
-    <SolidColorBrush x:Key="DividerBrush" Color="#EEF0F2"/>
+    <!-- ===== Palette: dark Sabbetech theme (variant D, colours from sabbetech.be) =====
+         Surfaces are partly transparent so the big S logo behind the window content shows through. -->
+    <SolidColorBrush x:Key="WindowBackgroundBrush" Color="#0A0B0D"/>
+    <SolidColorBrush x:Key="CardBackgroundBrush" Color="#A816181C"/>
+    <SolidColorBrush x:Key="SubtleSurfaceBrush" Color="#0BFFFFFF"/>
+    <SolidColorBrush x:Key="ControlBackgroundBrush" Color="#0DFFFFFF"/>
+    <SolidColorBrush x:Key="InputBackgroundBrush" Color="#E6111316"/>
+    <SolidColorBrush x:Key="BorderBrush" Color="#17FFFFFF"/>
+    <SolidColorBrush x:Key="BorderHoverBrush" Color="#38FFFFFF"/>
+    <SolidColorBrush x:Key="DividerBrush" Color="#12FFFFFF"/>
 
-    <SolidColorBrush x:Key="TextPrimaryBrush" Color="#101828"/>
-    <SolidColorBrush x:Key="TextSecondaryBrush" Color="#6B7280"/>
-    <SolidColorBrush x:Key="TextTertiaryBrush" Color="#98A2B3"/>
+    <SolidColorBrush x:Key="TextPrimaryBrush" Color="#F2F4F5"/>
+    <SolidColorBrush x:Key="TextSecondaryBrush" Color="#A1A4A5"/>
+    <SolidColorBrush x:Key="TextTertiaryBrush" Color="#868B90"/>
 
-    <SolidColorBrush x:Key="SurfaceHoverBrush" Color="#F3F4F6"/>
-    <SolidColorBrush x:Key="SurfacePressedBrush" Color="#E5E7EB"/>
+    <SolidColorBrush x:Key="SurfaceHoverBrush" Color="#14FFFFFF"/>
+    <SolidColorBrush x:Key="SurfacePressedBrush" Color="#24FFFFFF"/>
 
-    <SolidColorBrush x:Key="AccentBrush" Color="#2F6FED"/>
-    <SolidColorBrush x:Key="AccentHoverBrush" Color="#2A62D1"/>
-    <SolidColorBrush x:Key="AccentPressedBrush" Color="#2455B8"/>
-    <SolidColorBrush x:Key="AccentSoftBrush" Color="#EFF4FE"/>
+    <SolidColorBrush x:Key="AccentBrush" Color="#3FD0D4"/>
+    <SolidColorBrush x:Key="AccentHoverBrush" Color="#5FE0E5"/>
+    <SolidColorBrush x:Key="AccentPressedBrush" Color="#2FB8BC"/>
+    <SolidColorBrush x:Key="AccentSoftBrush" Color="#243FD0D4"/>
+    <!-- Text and icons drawn on top of the cyan accent. -->
+    <SolidColorBrush x:Key="OnAccentBrush" Color="#0A0B0D"/>
 
     <!-- ===== Sabbetech branding (from sabbetech.be) ===== -->
     <Color x:Key="BrandDarkColor">#0A0B0D</Color>
@@ -57,26 +63,64 @@
         </DrawingImage.Drawing>
     </DrawingImage>
 
-    <!-- Status -->
-    <SolidColorBrush x:Key="SuccessBrush" Color="#12B76A"/>
-    <SolidColorBrush x:Key="SuccessSoftBrush" Color="#ECFDF3"/>
-    <SolidColorBrush x:Key="FailBrush" Color="#F04438"/>
-    <SolidColorBrush x:Key="FailSoftBrush" Color="#FEF3F2"/>
-    <SolidColorBrush x:Key="RunningBrush" Color="#F79009"/>
-    <SolidColorBrush x:Key="RunningSoftBrush" Color="#FFFAEB"/>
-    <SolidColorBrush x:Key="InfoBrush" Color="#2E90FA"/>
-    <SolidColorBrush x:Key="InfoSoftBrush" Color="#EFF8FF"/>
-    <SolidColorBrush x:Key="PendingBrush" Color="#98A2B3"/>
-    <SolidColorBrush x:Key="PendingSoftBrush" Color="#F2F4F7"/>
+    <!-- The same S without its badge, for the big, faint logo behind the window content.
+         The invisible 48x48 square keeps the drawing's bounds equal to the logo's viewBox;
+         the halo uses the window background so the gap shows at any opacity. -->
+    <DrawingImage x:Key="SabbeWatermark">
+        <DrawingImage.Drawing>
+            <DrawingGroup>
+                <GeometryDrawing Brush="Transparent">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="0,0,48,48"/>
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing Geometry="M30.2,1 L17.8,47">
+                    <GeometryDrawing.Pen>
+                        <Pen Brush="#3FD0D4" Thickness="3" StartLineCap="Round" EndLineCap="Round"/>
+                    </GeometryDrawing.Pen>
+                </GeometryDrawing>
+                <GeometryDrawing Geometry="M35,10 L13,18 L35,30 L13,38">
+                    <GeometryDrawing.Pen>
+                        <Pen Brush="#0A0B0D" Thickness="6.6" StartLineCap="Round" EndLineCap="Round" LineJoin="Round"/>
+                    </GeometryDrawing.Pen>
+                </GeometryDrawing>
+                <GeometryDrawing Geometry="M35,10 L13,18 L35,30 L13,38">
+                    <GeometryDrawing.Pen>
+                        <Pen Brush="White" Thickness="4.2" StartLineCap="Round" EndLineCap="Round" LineJoin="Round"/>
+                    </GeometryDrawing.Pen>
+                </GeometryDrawing>
+            </DrawingGroup>
+        </DrawingImage.Drawing>
+    </DrawingImage>
+
+    <!-- Status (soft = 14% tint for pills and icon circles on the dark surfaces) -->
+    <SolidColorBrush x:Key="SuccessBrush" Color="#3AD389"/>
+    <SolidColorBrush x:Key="SuccessSoftBrush" Color="#243AD389"/>
+    <SolidColorBrush x:Key="FailBrush" Color="#F97066"/>
+    <SolidColorBrush x:Key="FailSoftBrush" Color="#24F97066"/>
+    <SolidColorBrush x:Key="RunningBrush" Color="#F5B547"/>
+    <SolidColorBrush x:Key="RunningSoftBrush" Color="#24F5B547"/>
+    <SolidColorBrush x:Key="InfoBrush" Color="#70B8FF"/>
+    <SolidColorBrush x:Key="InfoSoftBrush" Color="#2470B8FF"/>
+    <SolidColorBrush x:Key="PendingBrush" Color="#A1A4A5"/>
+    <SolidColorBrush x:Key="PendingSoftBrush" Color="#12FFFFFF"/>
 
     <!-- Terminal / live log -->
-    <SolidColorBrush x:Key="TerminalBackgroundBrush" Color="#0B1220"/>
+    <SolidColorBrush x:Key="TerminalBackgroundBrush" Color="#D1040507"/>
     <SolidColorBrush x:Key="TerminalTextBrush" Color="#D1D5DB"/>
-    <SolidColorBrush x:Key="TerminalMutedBrush" Color="#6B7280"/>
+    <SolidColorBrush x:Key="TerminalMutedBrush" Color="#8792A2"/>
 
     <!-- ===== Typography ===== -->
     <FontFamily x:Key="AppFontFamily">Segoe UI Variable Text, Segoe UI</FontFamily>
     <FontFamily x:Key="MonoFontFamily">Cascadia Mono, Consolas</FontFamily>
+
+    <!-- ===== ToolTip (the system one is light) ===== -->
+    <Style TargetType="ToolTip">
+        <Setter Property="Background" Value="#1B1E22"/>
+        <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource BorderHoverBrush}"/>
+        <Setter Property="Padding" Value="8,5"/>
+    </Style>
 
     <!-- ===== Window ===== -->
     <Style TargetType="Window">
@@ -90,7 +134,7 @@
 
     <!-- ===== Buttons ===== -->
     <Style x:Key="BaseButtonStyle" TargetType="Button">
-        <Setter Property="Background" Value="White"/>
+        <Setter Property="Background" Value="{StaticResource ControlBackgroundBrush}"/>
         <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
         <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
         <Setter Property="BorderThickness" Value="1"/>
@@ -126,7 +170,7 @@
 
     <Style x:Key="PrimaryButton" TargetType="Button">
         <Setter Property="Background" Value="{StaticResource AccentBrush}"/>
-        <Setter Property="Foreground" Value="White"/>
+        <Setter Property="Foreground" Value="{StaticResource OnAccentBrush}"/>
         <Setter Property="BorderThickness" Value="0"/>
         <Setter Property="Padding" Value="22,11"/>
         <Setter Property="FontSize" Value="14"/>
@@ -173,8 +217,8 @@
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <Border x:Name="Box" Width="17" Height="17" CornerRadius="5"
                                 BorderThickness="1.5" BorderBrush="{StaticResource BorderHoverBrush}"
-                                Background="White" VerticalAlignment="Center">
-                            <Path x:Name="CheckMark" Data="M2,6.2 L5.2,9.4 L11,2.6" Stroke="White" StrokeThickness="2"
+                                Background="{StaticResource ControlBackgroundBrush}" VerticalAlignment="Center">
+                            <Path x:Name="CheckMark" Data="M2,6.2 L5.2,9.4 L11,2.6" Stroke="{StaticResource OnAccentBrush}" StrokeThickness="2"
                                   StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                                   Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
@@ -205,10 +249,10 @@
         <Setter Property="FontSize" Value="13"/>
         <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
         <Setter Property="BorderThickness" Value="1.3"/>
-        <Setter Property="Background" Value="White"/>
+        <Setter Property="Background" Value="{StaticResource InputBackgroundBrush}"/>
         <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
         <Setter Property="CaretBrush" Value="{StaticResource TextPrimaryBrush}"/>
-        <Setter Property="SelectionBrush" Value="{StaticResource AccentSoftBrush}"/>
+        <Setter Property="SelectionBrush" Value="{StaticResource AccentBrush}"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="TextBox">
@@ -270,7 +314,7 @@
         <Setter Property="Padding" Value="20"/>
         <Setter Property="Effect">
             <Setter.Value>
-                <DropShadowEffect Color="#1A1F36" Opacity="0.05" BlurRadius="16" ShadowDepth="2" Direction="270"/>
+                <DropShadowEffect Color="#000000" Opacity="0.35" BlurRadius="18" ShadowDepth="2" Direction="270"/>
             </Setter.Value>
         </Setter>
     </Style>

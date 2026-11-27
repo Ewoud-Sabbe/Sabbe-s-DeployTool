@@ -4,12 +4,14 @@
         Title="Installer configureren"
         Width="440" SizeToContent="Height"
         WindowStartupLocation="CenterOwner"
-        ResizeMode="NoResize">
+        ResizeMode="NoResize"
+        Background="{StaticResource WindowBackgroundBrush}" Foreground="{StaticResource TextPrimaryBrush}"
+        FontFamily="{StaticResource AppFontFamily}">
     <StackPanel Margin="28,24,28,24">
 
         <StackPanel Orientation="Horizontal" Margin="0,0,0,20">
             <Border Width="34" Height="34" CornerRadius="9" Background="{StaticResource AccentBrush}">
-                <TextBlock Text="⚙" Foreground="White" FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                <TextBlock Text="⚙" Foreground="{StaticResource OnAccentBrush}" FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Border>
             <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
                 <TextBlock Text="Installer configureren" FontSize="15" FontWeight="SemiBold"/>
