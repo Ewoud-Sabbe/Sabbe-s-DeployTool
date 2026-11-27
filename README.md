@@ -9,8 +9,8 @@ Windows-app (WPF/.NET) van [sabbetech.be](https://sabbetech.be) om nieuwe of te 
 3. Klik **Start installatie** om meteen te starten met de standaardselectie (onder de knop staat wat er in zit). Wil je iets anders, klik dan eerst **Selectie aanpassen**: dat opent het selectiescherm met vier secties — **Software**, **Instellingen**, **Snelkoppelingen**, **Bloatware** — elk aanvinkbaar.
 4. Het installatiescherm toont de voortgang per fase en een gedetailleerd logpaneel; daarna volgt een samenvatting met wat nog te doen is, de log en (indien nodig) een herstartknop.
 5. Volgorde: snelkoppelingen → instellingen en bloatware → software → de instellingen die de geïnstalleerde software nodig hebben (standaard-apps) → **Windows Update als allerlaatste**.
-6. Mislukte items krijgen automatisch één nieuwe poging; daarna kan je ze individueel opnieuw proberen via de knop op die rij. Uitzondering: een installer die vastliep op de timeout krijgt geen automatische nieuwe poging (die zou opnieuw vastlopen).
-7. Na afloop toont de voettekst een samenvatting (bv. *12 geslaagd, 1 mislukt. Mislukt: 7-Zip.*), in het groen of rood. Heeft iets een herstart nodig (exitcode 3010/1641, Windows Update, of Windows meldt zelf een herstart in behandeling), dan krijgt die rij een **↻ Herstart nodig**-label en verschijnt de knop **Nu herstarten**.
+6. Mislukte items krijgen automatisch één nieuwe poging; daarna kan je ze individueel opnieuw proberen via **Opnieuw proberen** in de samenvatting. Uitzondering: een installer die vastliep op de timeout krijgt geen automatische nieuwe poging (die zou opnieuw vastlopen).
+7. Na afloop toont het **samenvattingsscherm** tegels met het aantal geslaagd, mislukt, al geïnstalleerd en herstart nodig, en een lijst **Nog te doen** met wat mislukte of een herstart nodig heeft. Heeft iets een herstart nodig (exitcode 3010/1641, Windows Update, of Windows meldt zelf een herstart in behandeling), dan verschijnt de knop **Nu herstarten**. Met **Log bekijken** open je het sessielog, met **Terug naar start** ga je terug naar het startscherm.
 8. Alles wordt weggeschreven naar een logbestand op de share (`Logs\{computernaam}_{tijdstip}.log`), incrementeel — ook bij een crash blijft er een spoor.
 
 ## Mapstructuur op de fileserver
@@ -62,7 +62,7 @@ Instellingen zijn hardcoded C#-acties in [`DeployTool.Core/Services/SettingsCata
 
 ## Statistieken
 
-De tellers rechts in de header tellen het aantal **verschillende** pc's (computernamen) met een sessielog in `Logs\` op de share — vandaag, deze week (vanaf maandag), deze maand en dit jaar. Er is geen apart bestand nodig: de historiek is er dus meteen, ook voor oude sessies. Een pc telt één keer per periode, hoe vaak de tool er ook draaide. Let op: een log ontstaat zodra je op **Start installatie** (of **Opnieuw proberen**) klikt, dus ook een geannuleerde sessie of een test op je eigen pc telt mee. Verwijder zo'n log om hem uit de telling te halen. De tellers worden ververst bij het opstarten en na elke sessie.
+De tellers rechts op het startscherm tellen het aantal **verschillende** pc's (computernamen) met een sessielog in `Logs\` op de share — vandaag, deze week (vanaf maandag), deze maand en dit jaar. Er is geen apart bestand nodig: de historiek is er dus meteen, ook voor oude sessies. Een pc telt één keer per periode, hoe vaak de tool er ook draaide. Let op: een log ontstaat zodra je op **Start installatie** (of **Opnieuw proberen**) klikt, dus ook een geannuleerde sessie of een test op je eigen pc telt mee. Verwijder zo'n log om hem uit de telling te halen. De tellers worden ververst bij het opstarten en na elke sessie.
 
 ## Bloatware verwijderen (McAfee, NordVPN)
 
@@ -90,9 +90,17 @@ Als `Config\McCleanup\mccleanup.exe` ontbreekt, slaat de instelling die stap gew
 
 Wijzigingen in standaardselectie gelden pas bij een volgende (verse) keer opstarten van de app — de huidige sessie's aan-/uitvinkstatus verandert niet met terugwerkende kracht.
 
+## Uiterlijk en branding
+
+- **Donker thema in de huisstijl van sabbetech.be**: zwart met cyaan als accentkleur. Alle kleuren staan in [`DeployTool/Styles/Theme.xaml`](DeployTool/Styles/Theme.xaml). Pas je daar een kleur aan, dan verandert ze overal in de app. Tekst op cyaan is donker (`OnAccentBrush`).
+- **Groot S-logo op de achtergrond**: rechtsonder, deels buiten het venster, op 12% zichtbaarheid. Kaarten, header en footer zijn half doorzichtig, zodat het logo erdoorheen schemert. Het logo is vectorwerk in `Theme.xaml` (`SabbeWatermark` voor de achtergrond, `SabbeLogo` voor het kleine logo in de header). De plaats en zichtbaarheid staan bovenaan in `MainWindow.xaml`.
+- **Eigen titelbalk**: de standaard Windows-titelbalk is weggehaald (`WindowChrome`). De header werkt als titelbalk: slepen, dubbelklikken om te maximaliseren en rechtsklikken voor het Windows-menu werken. De knoppen voor minimaliseren, maximaliseren en sluiten staan rechtsboven in de header. Het menu met snap-indelingen dat Windows 11 toont als je over de maximaliseerknop gaat, krijg je daardoor niet; Win+Z werkt wel. Het dialoogvenster *Installer configureren* houdt de gewone titelbalk, maar dan in het donker.
+- **Icoon**: [`DeployTool/Assets/sabbe.ico`](DeployTool/Assets) (16 tot 256 px), gemaakt uit hetzelfde S-logo als de favicon van sabbetech.be. Het origineel staat erbij als `sabbe-logo.svg`.
+- Onderaan staat altijd klein **sabbetech.be**.
+
 ## Projectstructuur
 
-- **`DeployTool`** — de WPF-UI (MVVM via CommunityToolkit.Mvvm). `MainWindow` toont alles op één scherm; `Views/InstallerMetadataDialog` is het admin-schermpje.
+- **`DeployTool`** — de WPF-UI (MVVM via CommunityToolkit.Mvvm). `MainWindow` bevat de vier schermen (start, selectie, installeren, samenvatting); welk scherm zichtbaar is, bepaalt `MainViewModel.CurrentScreen`. `Views/InstallerMetadataDialog` is het admin-schermpje.
 - **`DeployTool.Core`** — alle logica los van UI: bestandsdetectie, JSON-opslag, de install-engine, logging. Herbruikt door zowel de app als de testharnas.
 - **`DeployTool.TestHarness`** — console-app om de Core-laag te testen tegen een echte (test-)share, zonder de UI of adminrechten nodig te hebben.
 
@@ -123,11 +131,21 @@ dotnet publish DeployTool\DeployTool.csproj -c Release -p:PublishProfile=FolderP
 
 De `-c Release` is verplicht: de `<Configuration>` in het publish-profiel wordt door MSBuild niet betrouwbaar doorgegeven aan projectreferenties, waardoor je zonder die vlag een verse `DeployTool.exe` naast een verouderde Debug-`DeployTool.Core.dll` op de share kan krijgen.
 
+Sluit de app eerst op alle pc's waar ze vanaf de share draait: een geopende `DeployTool.exe` is vergrendeld en kan niet overschreven worden.
+
+**Back-up vóór het publiceren**: de bestanden in `App\` zijn verborgen, waardoor `Copy-Item App\*` ze stilzwijgend overslaat. Gebruik robocopy, die verborgen bestanden wel meeneemt:
+
+```powershell
+robocopy "\\jdstore\Installatie\# VOORINSTALLATIE\deploy map\App" "C:\DeployTool-backup" /E
+```
+
+**Terug naar een vorige versie**: zet die back-up terug, of publiceer opnieuw vanaf de commit die op de share stond (bv. via `git worktree add ..\oud <commit>` en daar hetzelfde `dotnet publish`-commando).
+
 De app target .NET Framework 4.8, dat standaard met Windows 10/11 meegeleverd wordt — er hoeft dus geen runtime gebundeld te worden. De gepubliceerde output is enkel een handvol kleine assemblies (een paar MB aan losse bestanden), wat het opstarten rechtstreeks vanaf het netwerk snel houdt. Zie `DeployTool/Properties/PublishProfiles/FolderProfile.pubxml`.
 
 ## Logging
 
-- **Live in de app**: een donker logpaneel onderaan het scherm, elke regel verschijnt zodra ze geschreven wordt.
+- **Live in de app**: het logpaneel rechts op het installatiescherm; elke regel verschijnt zodra ze geschreven wordt.
 - **Bestand**: `Logs\{computernaam}_{tijdstip}.log` op de share — timestamps op de milliseconde, kopieertijd/-grootte, volledige commandline van elke installer, exitcodes, retry-redenering.
 - **MSI-fouten**: bij een mislukte `.msi`-installatie wordt het volledige `msiexec`-verbose-log bewaard naast het sessielog, voor verdere troubleshooting.
 
