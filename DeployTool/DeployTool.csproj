@@ -1,0 +1,44 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\DeployTool.Core\DeployTool.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\sabbe.ico</ApplicationIcon>
+    <AssemblyTitle>Sabbe's DeployTool</AssemblyTitle>
+    <Product>Sabbe's DeployTool</Product>
+    <Company>Sabbetech</Company>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Window/taskbar icon; dialogs pick it up from the exe automatically. -->
+    <Resource Include="Assets\sabbe.ico" />
+    <None Include="Assets\sabbe-logo.svg" />
+    <None Include="Assets\sabbe-logo-256.png" />
+    <None Include="Assets\sabbetech-apple-touch-icon.png" />
+  </ItemGroup>
+
+  <PropertyGroup Condition="'$(Configuration)'=='Release'">
+    <DebugType>none</DebugType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="PolySharp" Version="1.16.0">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+
+</Project>

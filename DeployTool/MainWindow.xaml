@@ -1,0 +1,784 @@
+<Window x:Class="DeployTool.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:vm="clr-namespace:DeployTool.ViewModels"
+        xmlns:conv="clr-namespace:DeployTool.Converters"
+        mc:Ignorable="d"
+        Title="Sabbe's DeployTool" Height="800" Width="1200" MinHeight="680" MinWidth="1000"
+        WindowStartupLocation="CenterScreen" Icon="Assets/sabbe.ico"
+        Background="{StaticResource WindowBackgroundBrush}" Foreground="{StaticResource TextPrimaryBrush}"
+        FontFamily="{StaticResource AppFontFamily}">
+
+    <!-- No Windows title bar: the app header is the caption (drag, double-click to maximize,
+         right-click for the system menu) and carries its own minimize/maximize/close buttons.
+         The 1 px bottom glass keeps the DWM drop shadow. -->
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="64" ResizeBorderThickness="6" GlassFrameThickness="0,0,0,1"
+                      CornerRadius="0" UseAeroCaptionButtons="False"/>
+    </WindowChrome.WindowChrome>
+
+    <!--
+        Variant C: start screen with one-click start (default selection) -> optional selection
+        screen -> installing -> summary. Only one of the four screens is visible at a time,
+        driven by MainViewModel.CurrentScreen.
+    -->
+
+    <Window.Resources>
+        <conv:ItemStatusToIconConverter x:Key="StatusToIcon"/>
+        <conv:ItemStatusToLabelConverter x:Key="StatusToLabel"/>
+        <conv:ItemStatusToPillForegroundConverter x:Key="StatusToPillForeground"/>
+        <conv:ItemStatusToPillBackgroundConverter x:Key="StatusToPillBackground"/>
+        <conv:ItemStatusToPillVisibilityConverter x:Key="StatusToPillVisibility"/>
+        <conv:ItemStatusToRetryVisibilityConverter x:Key="StatusToRetryVisibility"/>
+        <conv:InverseBoolToVisibilityConverter x:Key="InverseBoolToVisibility"/>
+        <conv:BoolToStarConverter x:Key="BoolToStar"/>
+        <conv:BoolToAccentForegroundConverter x:Key="BoolToAccentForeground"/>
+        <conv:NullToCollapsedConverter x:Key="NullToCollapsed"/>
+        <conv:ScreenToVisibilityConverter x:Key="ScreenToVisibility"/>
+        <conv:CountToVisibilityConverter x:Key="CountToVisibility"/>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility"/>
+
+        <Style x:Key="PillBorder" TargetType="Border">
+            <Setter Property="CornerRadius" Value="999"/>
+            <Setter Property="Padding" Value="10,4"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+
+        <Style x:Key="Card" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource CardBackgroundBrush}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="14"/>
+        </Style>
+
+        <Style x:Key="BigPrimaryButton" TargetType="Button" BasedOn="{StaticResource PrimaryButton}">
+            <Setter Property="Padding" Value="30,15"/>
+            <Setter Property="FontSize" Value="15.5"/>
+        </Style>
+
+        <Style x:Key="SecondaryButton" TargetType="Button" BasedOn="{StaticResource BaseButtonStyle}">
+            <Setter Property="Padding" Value="18,11"/>
+            <Setter Property="FontSize" Value="13.5"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+
+        <!-- Text-only button for secondary navigation ("Selectie aanpassen"). -->
+        <Style x:Key="LinkButton" TargetType="Button">
+            <Setter Property="Foreground" Value="{StaticResource AccentBrush}"/>
+            <Setter Property="FontSize" Value="13.5"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="HorizontalAlignment" Value="Left"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="Transparent" Padding="0,4">
+                            <TextBlock x:Name="Txt" Text="{TemplateBinding Content}"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Txt" Property="TextDecorations" Value="Underline"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Txt" Property="Opacity" Value="0.45"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="ModernProgressBar" TargetType="ProgressBar">
+            <Setter Property="Height" Value="8"/>
+            <Setter Property="Minimum" Value="0"/>
+            <Setter Property="Maximum" Value="100"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ProgressBar">
+                        <Grid>
+                            <Border x:Name="PART_Track" CornerRadius="4" Background="{StaticResource DividerBrush}"/>
+                            <Border x:Name="PART_Indicator" CornerRadius="4" Background="{StaticResource AccentBrush}" HorizontalAlignment="Left"/>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="StatTile" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource SubtleSurfaceBrush}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="14"/>
+            <Setter Property="Padding" Value="20,16"/>
+            <Setter Property="Margin" Value="0,0,12,12"/>
+        </Style>
+
+        <Style x:Key="MutedText" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
+            <Setter Property="FontSize" Value="13"/>
+        </Style>
+
+        <!-- One selectable row on the selection screen (unchanged behaviour from the old single screen). -->
+        <DataTemplate x:Key="ItemRowTemplate" DataType="{x:Type vm:SessionItemViewModel}">
+            <Border BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,1,0,0" Padding="2,7">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <CheckBox Grid.Column="0" VerticalAlignment="Center" Margin="2,0,10,0"
+                              IsChecked="{Binding IsSelected}" IsEnabled="{Binding IsConfigured}"/>
+
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontSize="13.5"/>
+                        <Border Style="{StaticResource PillBorder}" Background="{StaticResource RunningSoftBrush}"
+                                HorizontalAlignment="Left" Margin="0,3,0,0" Padding="8,2"
+                                Visibility="{Binding IsConfigured, Converter={StaticResource InverseBoolToVisibility}}">
+                            <TextBlock Text="Nog te configureren" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource RunningBrush}"/>
+                        </Border>
+                    </StackPanel>
+
+                    <Button Grid.Column="2" Content="{Binding ConfigureButtonLabel}" Style="{StaticResource GhostButton}" Margin="6,0"
+                            Visibility="{Binding IsInstaller, Converter={StaticResource BoolToVisibility}}"
+                            Command="{Binding DataContext.ConfigureCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                            CommandParameter="{Binding}"/>
+
+                    <Button Grid.Column="2" Style="{StaticResource GhostButton}" Margin="6,0" Padding="8,5"
+                            Visibility="{Binding CanToggleDefault, Converter={StaticResource BoolToVisibility}}"
+                            ToolTip="Standaard aangevinkt bij een nieuwe sessie"
+                            Command="{Binding DataContext.ToggleDefaultCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                            CommandParameter="{Binding}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="{Binding IsDefault, Converter={StaticResource BoolToStar}}"
+                                       Foreground="{Binding IsDefault, Converter={StaticResource BoolToAccentForeground}}" FontSize="12"/>
+                            <TextBlock Text="Standaard" FontSize="12" Margin="5,0,0,0"
+                                       Foreground="{Binding IsDefault, Converter={StaticResource BoolToAccentForeground}}"/>
+                        </StackPanel>
+                    </Button>
+
+                    <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Border Style="{StaticResource PillBorder}" Margin="6,0,0,0" Background="{StaticResource RunningSoftBrush}"
+                                Visibility="{Binding RebootRequired, Converter={StaticResource BoolToVisibility}}">
+                            <TextBlock Text="↻ Herstart nodig" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource RunningBrush}"/>
+                        </Border>
+                        <Border Style="{StaticResource PillBorder}" Margin="6,0"
+                                Background="{Binding Status, Converter={StaticResource StatusToPillBackground}}"
+                                Visibility="{Binding Status, Converter={StaticResource StatusToPillVisibility}}"
+                                ToolTip="{Binding ErrorMessage}">
+                            <TextBlock Foreground="{Binding Status, Converter={StaticResource StatusToPillForeground}}" FontSize="11" FontWeight="SemiBold">
+                                <Run Text="{Binding Status, Converter={StaticResource StatusToIcon}, Mode=OneWay}"/>
+                                <Run Text="{Binding Status, Converter={StaticResource StatusToLabel}, Mode=OneWay}"/>
+                            </TextBlock>
+                        </Border>
+                    </StackPanel>
+
+                    <Button Grid.Column="4" Content="Opnieuw proberen" Style="{StaticResource GhostButton}"
+                            Visibility="{Binding Status, Converter={StaticResource StatusToRetryVisibility}}"
+                            Command="{Binding DataContext.RetryCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                            CommandParameter="{Binding}"/>
+                </Grid>
+            </Border>
+        </DataTemplate>
+
+        <!-- A selection-screen card: header + scrollable list. -->
+        <Style x:Key="SelectionCard" TargetType="Border" BasedOn="{StaticResource Card}">
+            <Setter Property="Padding" Value="18,14,18,8"/>
+        </Style>
+
+        <!-- Window caption buttons, sized and drawn like the Windows 11 ones. -->
+        <Style x:Key="CaptionButton" TargetType="Button">
+            <Setter Property="Width" Value="46"/>
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets"/>
+            <Setter Property="FontSize" Value="10"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="True"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bg" Background="{TemplateBinding Background}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="{StaticResource SurfaceHoverBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="{StaticResource SurfacePressedBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="CloseCaptionButton" TargetType="Button" BasedOn="{StaticResource CaptionButton}">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bg" Background="{TemplateBinding Background}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="#C42B1C"/>
+                                <Setter Property="Foreground" Value="White"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="#A82B1F"/>
+                                <Setter Property="Foreground" Value="White"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Grid x:Name="RootGrid" ClipToBounds="True">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- ===== Big, faint S logo behind everything (bottom right, partly off-window) ===== -->
+        <!-- A zero-size canvas pinned to the bottom-right corner, so the 1100 px logo never takes
+             part in layout and keeps the same spot at any window size (RootGrid clips it). -->
+        <Canvas Grid.RowSpan="3" Width="0" Height="0" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                IsHitTestVisible="False">
+            <Image Source="{StaticResource SabbeWatermark}" Width="1100" Height="1100" Stretch="Fill"
+                   Canvas.Left="-900" Canvas.Top="-840" Opacity="0.12"/>
+        </Canvas>
+
+        <!-- ===== Header: app + pc on the left, stepper in the middle (hidden on the start screen) ===== -->
+        <Border Grid.Row="0" Background="{StaticResource CardBackgroundBrush}" BorderBrush="{StaticResource BorderBrush}"
+                BorderThickness="0,0,0,1" Padding="32,14">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <DockPanel Margin="0,0,24,0">
+                    <Image DockPanel.Dock="Left" Width="36" Height="36" Source="{StaticResource SabbeLogo}"
+                           RenderOptions.BitmapScalingMode="HighQuality"/>
+                    <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="Sabbe's DeployTool" FontSize="15" FontWeight="SemiBold"/>
+                        <TextBlock Style="{StaticResource MutedText}" FontSize="11.5" TextTrimming="CharacterEllipsis"
+                                   ToolTip="{Binding WindowsVersion}">
+                            <Run Text="{Binding MachineName, Mode=OneWay}"/>
+                            <Run Text=" · "/>
+                            <Run Text="{Binding WindowsVersion, Mode=OneWay}"/>
+                        </TextBlock>
+                    </StackPanel>
+                </DockPanel>
+
+                <ItemsControl Grid.Column="1" ItemsSource="{Binding Steps}" VerticalAlignment="Center">
+                    <ItemsControl.Style>
+                        <Style TargetType="ItemsControl">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding CurrentScreen}" Value="Start">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </ItemsControl.Style>
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal"/>
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="{x:Type vm:StepViewModel}">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Border x:Name="Line" Width="64" Height="2" Margin="14,0" Background="{StaticResource BorderBrush}"
+                                        Visibility="{Binding IsFirst, Converter={StaticResource InverseBoolToVisibility}}"/>
+                                <Border x:Name="Circle" Width="28" Height="28" CornerRadius="14" BorderThickness="1.5"
+                                        BorderBrush="{StaticResource BorderHoverBrush}" Background="Transparent">
+                                    <Grid>
+                                        <TextBlock x:Name="Num" Text="{Binding Number}" FontSize="12.5" FontWeight="SemiBold"
+                                                   Foreground="{StaticResource TextSecondaryBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="Check" Text="✓" FontSize="13" FontWeight="Bold" Visibility="Collapsed"
+                                                   Foreground="{StaticResource SuccessBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Grid>
+                                </Border>
+                                <TextBlock x:Name="Label" Text="{Binding Title}" Margin="10,0,0,0" VerticalAlignment="Center" FontSize="13.5"
+                                           FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}"/>
+                            </StackPanel>
+                            <DataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding State}" Value="Active">
+                                    <Setter TargetName="Circle" Property="Background" Value="{StaticResource AccentBrush}"/>
+                                    <Setter TargetName="Circle" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                                    <Setter TargetName="Num" Property="Foreground" Value="{StaticResource OnAccentBrush}"/>
+                                    <Setter TargetName="Label" Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+                                    <Setter TargetName="Line" Property="Background" Value="{StaticResource SuccessBrush}"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding State}" Value="Done">
+                                    <Setter TargetName="Circle" Property="Background" Value="{StaticResource SuccessSoftBrush}"/>
+                                    <Setter TargetName="Circle" Property="BorderBrush" Value="{StaticResource SuccessBrush}"/>
+                                    <Setter TargetName="Num" Property="Visibility" Value="Collapsed"/>
+                                    <Setter TargetName="Check" Property="Visibility" Value="Visible"/>
+                                    <Setter TargetName="Label" Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+                                    <Setter TargetName="Line" Property="Background" Value="{StaticResource SuccessBrush}"/>
+                                </DataTrigger>
+                            </DataTemplate.Triggers>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <!-- Caption buttons in the top-right corner (negative margin undoes the header padding). -->
+                <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top"
+                            Margin="0,-14,-32,0">
+                    <Button Style="{StaticResource CaptionButton}" Content="&#xE921;" ToolTip="Minimaliseren"
+                            AutomationProperties.Name="Minimaliseren" Click="MinimizeButton_Click"/>
+                    <Button x:Name="MaxButton" Style="{StaticResource CaptionButton}" Content="&#xE922;" ToolTip="Maximaliseren"
+                            AutomationProperties.Name="Maximaliseren" Click="MaximizeButton_Click"/>
+                    <Button Style="{StaticResource CloseCaptionButton}" Content="&#xE8BB;" ToolTip="Sluiten"
+                            AutomationProperties.Name="Sluiten" Click="CloseButton_Click"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- ===== 1. Start screen: one click starts with the default selection ===== -->
+        <Grid Grid.Row="1" Visibility="{Binding CurrentScreen, Converter={StaticResource ScreenToVisibility}, ConverterParameter=Start}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <DockPanel Grid.Column="0" Margin="56,44,48,44" LastChildFill="False">
+                <StackPanel DockPanel.Dock="Top">
+                    <TextBlock Text="Deze pc" Style="{StaticResource MutedText}" FontSize="14"/>
+                    <TextBlock Text="{Binding MachineName}" FontSize="34" FontWeight="Bold" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="{Binding WindowsVersion}" FontSize="14.5" Foreground="{StaticResource TextPrimaryBrush}" Opacity="0.8" Margin="0,4,0,0" TextWrapping="Wrap"/>
+
+                    <StackPanel Margin="0,28,0,0">
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                            <Border Width="22" Height="22" CornerRadius="11" Background="{StaticResource SuccessSoftBrush}">
+                                <TextBlock Text="✓" Foreground="{StaticResource SuccessBrush}" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <TextBlock Margin="10,0,0,0" VerticalAlignment="Center" FontSize="14" TextTrimming="CharacterEllipsis" ToolTip="{Binding RootPath, Mode=OneWay}"><Run Text="Map: "/><Run Text="{Binding RootPath, Mode=OneWay}"/></TextBlock>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                            <Border Width="22" Height="22" CornerRadius="11" Background="{StaticResource SuccessSoftBrush}">
+                                <TextBlock Text="✓" Foreground="{StaticResource SuccessBrush}" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <TextBlock Margin="10,0,0,0" VerticalAlignment="Center" FontSize="14">
+                                <Run Text="{Binding InstallerCount, Mode=OneWay}"/><Run Text=" installers en "/><Run Text="{Binding ShortcutCount, Mode=OneWay}"/><Run Text=" snelkoppelingen gevonden"/>
+                            </TextBlock>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Visibility="{Binding UnconfiguredCount, Converter={StaticResource CountToVisibility}}">
+                            <Border Width="22" Height="22" CornerRadius="11" Background="{StaticResource RunningSoftBrush}">
+                                <TextBlock Text="!" Foreground="{StaticResource RunningBrush}" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <TextBlock Margin="10,0,0,0" VerticalAlignment="Center" FontSize="14">
+                                <Run Text="{Binding UnconfiguredCount, Mode=OneWay}"/><Run Text=" installer(s) nog te configureren — die worden overgeslagen"/>
+                            </TextBlock>
+                        </StackPanel>
+                    </StackPanel>
+                </StackPanel>
+
+                <StackPanel DockPanel.Dock="Bottom">
+                    <Button Style="{StaticResource BigPrimaryButton}" Command="{Binding StartCommand}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="Start installatie"/>
+                            <TextBlock Text="→" Margin="10,0,0,0"/>
+                        </StackPanel>
+                    </Button>
+                    <TextBlock Margin="0,14,0,0" FontSize="13" Foreground="{StaticResource TextPrimaryBrush}" Opacity="0.85" TextWrapping="Wrap">
+                        <Run Text="Selectie:"/>
+                        <Run Text="{Binding SelectionSummaryText, Mode=OneWay}"/>
+                    </TextBlock>
+                    <Button Content="Selectie aanpassen" Style="{StaticResource LinkButton}" Margin="0,6,0,0"
+                            Command="{Binding ShowSelectionCommand}"/>
+                </StackPanel>
+            </DockPanel>
+
+            <Border Grid.Column="1" Background="{StaticResource CardBackgroundBrush}" BorderBrush="{StaticResource BorderBrush}"
+                    BorderThickness="1,0,0,0" Padding="48,44,36,44">
+                <StackPanel>
+                    <TextBlock Text="Voorbereide pc's" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,16"/>
+                    <UniformGrid Columns="2" Visibility="{Binding Statistics, Converter={StaticResource NullToCollapsed}}">
+                        <Border Style="{StaticResource StatTile}" Background="{StaticResource AccentBrush}" BorderBrush="{StaticResource AccentBrush}">
+                            <StackPanel>
+                                <TextBlock Text="Vandaag" Foreground="{StaticResource OnAccentBrush}" FontSize="13" FontWeight="SemiBold"/>
+                                <TextBlock Text="{Binding Statistics.Today}" Foreground="{StaticResource OnAccentBrush}" FontSize="40" FontWeight="Bold"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource StatTile}">
+                            <StackPanel>
+                                <TextBlock Text="Deze week" Style="{StaticResource MutedText}"/>
+                                <TextBlock Text="{Binding Statistics.ThisWeek}" FontSize="40" FontWeight="Bold"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource StatTile}">
+                            <StackPanel>
+                                <TextBlock Text="Deze maand" Style="{StaticResource MutedText}"/>
+                                <TextBlock Text="{Binding Statistics.ThisMonth}" FontSize="40" FontWeight="Bold"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource StatTile}">
+                            <StackPanel>
+                                <TextBlock Text="Dit jaar" Style="{StaticResource MutedText}"/>
+                                <TextBlock Text="{Binding Statistics.ThisYear}" FontSize="40" FontWeight="Bold"/>
+                            </StackPanel>
+                        </Border>
+                    </UniformGrid>
+
+                    <TextBlock Text="Laatst voorbereid" FontSize="13" FontWeight="SemiBold" Margin="0,16,0,6"
+                               Visibility="{Binding Statistics.Recent.Count, Converter={StaticResource CountToVisibility}}"/>
+                    <ItemsControl ItemsSource="{Binding Statistics.Recent}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,1,0,0" Padding="0,9" Margin="0,0,12,0">
+                                    <DockPanel>
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding WhenText}" Style="{StaticResource MutedText}"/>
+                                        <TextBlock Text="{Binding Pc}" FontSize="13.5"/>
+                                    </DockPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- ===== 2. Selection screen (only on request) ===== -->
+        <DockPanel Grid.Row="1" Visibility="{Binding CurrentScreen, Converter={StaticResource ScreenToVisibility}, ConverterParameter=Selection}">
+            <Border DockPanel.Dock="Bottom" Background="{StaticResource CardBackgroundBrush}" BorderBrush="{StaticResource BorderBrush}"
+                    BorderThickness="0,1,0,0" Padding="40,14">
+                <DockPanel>
+                    <Button DockPanel.Dock="Left" Content="Terug" Style="{StaticResource SecondaryButton}" Command="{Binding BackToStartCommand}"/>
+                    <Button DockPanel.Dock="Right" Style="{StaticResource BigPrimaryButton}" Command="{Binding StartCommand}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="Start installatie"/>
+                            <TextBlock Text="→" Margin="10,0,0,0"/>
+                        </StackPanel>
+                    </Button>
+                    <TextBlock Text="{Binding SelectionSummaryText}" Style="{StaticResource MutedText}" VerticalAlignment="Center"
+                               HorizontalAlignment="Right" Margin="0,0,18,0"/>
+                </DockPanel>
+            </Border>
+
+            <Grid Margin="40,24,40,20">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="16"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.ColumnSpan="3" Margin="0,0,0,16">
+                    <TextBlock Text="Wat moet er op deze pc?" FontSize="22" FontWeight="Bold"/>
+                    <TextBlock Text="De standaardselectie staat al aangevinkt. Pas aan wat nodig is; met ★ Standaard verander je de selectie voor volgende pc's."
+                               Style="{StaticResource MutedText}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                </StackPanel>
+
+                <Border Grid.Row="1" Grid.Column="0" Style="{StaticResource SelectionCard}" Margin="0,0,0,16">
+                    <DockPanel>
+                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                            <TextBlock Text="{Binding Installers.Count, StringFormat={}{0} bestanden}" DockPanel.Dock="Right" Style="{StaticResource MutedText}"/>
+                            <TextBlock Text="Software" Style="{StaticResource SectionHeaderText}"/>
+                        </DockPanel>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <ItemsControl ItemsSource="{Binding Installers}" ItemTemplate="{StaticResource ItemRowTemplate}"/>
+                        </ScrollViewer>
+                    </DockPanel>
+                </Border>
+
+                <Border Grid.Row="1" Grid.Column="2" Style="{StaticResource SelectionCard}" Margin="0,0,0,16">
+                    <DockPanel>
+                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                            <TextBlock Text="{Binding Settings.Count, StringFormat={}{0} items}" DockPanel.Dock="Right" Style="{StaticResource MutedText}"/>
+                            <TextBlock Text="Instellingen" Style="{StaticResource SectionHeaderText}"/>
+                        </DockPanel>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <ItemsControl ItemsSource="{Binding Settings}" ItemTemplate="{StaticResource ItemRowTemplate}"/>
+                        </ScrollViewer>
+                    </DockPanel>
+                </Border>
+
+                <Border Grid.Row="2" Grid.Column="0" Style="{StaticResource SelectionCard}">
+                    <DockPanel>
+                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                            <TextBlock Text="{Binding Shortcuts.Count, StringFormat={}{0} bestanden}" DockPanel.Dock="Right" Style="{StaticResource MutedText}"/>
+                            <TextBlock Text="Snelkoppelingen" Style="{StaticResource SectionHeaderText}"/>
+                        </DockPanel>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <ItemsControl ItemsSource="{Binding Shortcuts}" ItemTemplate="{StaticResource ItemRowTemplate}"/>
+                        </ScrollViewer>
+                    </DockPanel>
+                </Border>
+
+                <Border Grid.Row="2" Grid.Column="2" Style="{StaticResource SelectionCard}">
+                    <DockPanel>
+                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                            <TextBlock Text="{Binding Bloatware.Count, StringFormat={}{0} items}" DockPanel.Dock="Right" Style="{StaticResource MutedText}"/>
+                            <TextBlock Text="Bloatware" Style="{StaticResource SectionHeaderText}"/>
+                        </DockPanel>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <ItemsControl ItemsSource="{Binding Bloatware}" ItemTemplate="{StaticResource ItemRowTemplate}"/>
+                        </ScrollViewer>
+                    </DockPanel>
+                </Border>
+            </Grid>
+        </DockPanel>
+
+        <!-- ===== 3. Installing ===== -->
+        <Grid Grid.Row="1" Margin="40,28,40,24"
+              Visibility="{Binding CurrentScreen, Converter={StaticResource ScreenToVisibility}, ConverterParameter=Running}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="24"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <DockPanel Grid.Column="0">
+                <StackPanel DockPanel.Dock="Top" Margin="0,0,0,18">
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Left" Text="{Binding ProgressPercent, StringFormat={}{0}%}" FontSize="40" FontWeight="Bold"
+                                   Foreground="{StaticResource AccentBrush}" Margin="0,0,18,0" VerticalAlignment="Center"/>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="{Binding CurrentItemText}" FontSize="20" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Style="{StaticResource MutedText}" Margin="0,3,0,0">
+                                <Run Text="{Binding ProgressText, Mode=OneWay}"/><Run Text=" · je mag de pc laten staan"/>
+                            </TextBlock>
+                        </StackPanel>
+                    </DockPanel>
+                    <ProgressBar Style="{StaticResource ModernProgressBar}" Value="{Binding ProgressPercent, Mode=OneWay}" Margin="0,14,0,0"/>
+
+                    <!-- Live activity of the running item, e.g. Windows Update download/install progress -->
+                    <Border Margin="0,12,0,0" Padding="14,10" CornerRadius="10" BorderThickness="1"
+                            Background="{StaticResource SubtleSurfaceBrush}" BorderBrush="{StaticResource BorderBrush}"
+                            Visibility="{Binding HasActivity, Converter={StaticResource BoolToVisibility}}">
+                        <StackPanel>
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding ActivityPercent, StringFormat={}{0:0}%}" FontWeight="SemiBold"
+                                           Foreground="{StaticResource AccentBrush}" Margin="12,0,0,0"
+                                           Visibility="{Binding HasActivityPercent, Converter={StaticResource BoolToVisibility}}"/>
+                                <TextBlock Text="{Binding ActivityText}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                            </DockPanel>
+                            <TextBlock Text="{Binding ActivitySubText}" Style="{StaticResource MutedText}" Margin="0,2,0,0"
+                                       TextTrimming="CharacterEllipsis" ToolTip="{Binding ActivitySubText}"/>
+                            <ProgressBar Style="{StaticResource ModernProgressBar}" Height="4" Margin="0,8,0,0"
+                                         Value="{Binding ActivityPercent, Mode=OneWay}"
+                                         Visibility="{Binding HasActivityPercent, Converter={StaticResource BoolToVisibility}}"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <ItemsControl ItemsSource="{Binding Phases}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="{x:Type vm:PhaseViewModel}">
+                            <Border x:Name="Box" Style="{StaticResource Card}" Padding="16,12" Margin="0,0,0,10"
+                                    Visibility="{Binding HasItems, Converter={StaticResource BoolToVisibility}}">
+                                <DockPanel>
+                                    <Border x:Name="Icon" DockPanel.Dock="Left" Width="30" Height="30" CornerRadius="15" Margin="0,0,14,0"
+                                            Background="{Binding Status, Converter={StaticResource StatusToPillBackground}}">
+                                        <Grid>
+                                            <TextBlock x:Name="Num" Text="{Binding Number}" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            <TextBlock x:Name="Sym" Text="{Binding Status, Converter={StaticResource StatusToIcon}}" FontWeight="Bold" Visibility="Collapsed"
+                                                       Foreground="{Binding Status, Converter={StaticResource StatusToPillForeground}}"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </Border>
+                                    <Border DockPanel.Dock="Right" Style="{StaticResource PillBorder}"
+                                            Background="{Binding Status, Converter={StaticResource StatusToPillBackground}}">
+                                        <TextBlock x:Name="PillText" Text="{Binding Status, Converter={StaticResource StatusToLabel}}" FontSize="11.5" FontWeight="SemiBold"
+                                                   Foreground="{Binding Status, Converter={StaticResource StatusToPillForeground}}"/>
+                                    </Border>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="13.5"/>
+                                        <TextBlock Text="{Binding Detail}" Style="{StaticResource MutedText}" TextTrimming="CharacterEllipsis" Margin="0,2,10,0"/>
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+                            <DataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding Status}" Value="Pending">
+                                    <Setter TargetName="PillText" Property="Text" Value="Wachtend"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Status}" Value="Running">
+                                    <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource RunningBrush}"/>
+                                    <Setter TargetName="Box" Property="Background" Value="#14F5B547"/>
+                                    <Setter TargetName="Num" Property="Visibility" Value="Collapsed"/>
+                                    <Setter TargetName="Sym" Property="Visibility" Value="Visible"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Status}" Value="Succeeded">
+                                    <Setter TargetName="Num" Property="Visibility" Value="Collapsed"/>
+                                    <Setter TargetName="Sym" Property="Visibility" Value="Visible"/>
+                                    <Setter TargetName="PillText" Property="Text" Value="Klaar"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Status}" Value="Failed">
+                                    <Setter TargetName="Num" Property="Visibility" Value="Collapsed"/>
+                                    <Setter TargetName="Sym" Property="Visibility" Value="Visible"/>
+                                    <Setter TargetName="PillText" Property="Text" Value="Deels mislukt"/>
+                                </DataTrigger>
+                            </DataTemplate.Triggers>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </DockPanel>
+
+            <DockPanel Grid.Column="2">
+                <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+                    <Button DockPanel.Dock="Right" Content="Annuleren" Style="{StaticResource SecondaryButton}"
+                            Command="{Binding CancelSessionCommand}"/>
+                    <TextBlock Text="{Binding StatusMessage}" Style="{StaticResource MutedText}" VerticalAlignment="Center"/>
+                </DockPanel>
+                <Border Background="{StaticResource TerminalBackgroundBrush}" CornerRadius="12">
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Top" Text="LIVE LOGGING" Foreground="{StaticResource TerminalMutedBrush}" FontSize="11"
+                                   FontWeight="Bold" Margin="16,12,16,6"/>
+                        <ListBox x:Name="LogListBox" ItemsSource="{Binding LogLines}"
+                                 Background="Transparent" BorderThickness="0" Padding="16,0,16,12"
+                                 FontFamily="{StaticResource MonoFontFamily}" FontSize="11.5" Foreground="{StaticResource TerminalTextBrush}"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Auto" HorizontalContentAlignment="Stretch">
+                            <ListBox.ItemContainerStyle>
+                                <Style TargetType="ListBoxItem">
+                                    <Setter Property="Padding" Value="0,1"/>
+                                    <Setter Property="MinHeight" Value="0"/>
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="ListBoxItem">
+                                                <ContentPresenter Margin="{TemplateBinding Padding}"/>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </ListBox.ItemContainerStyle>
+                        </ListBox>
+                    </DockPanel>
+                </Border>
+            </DockPanel>
+        </Grid>
+
+        <!-- ===== 4. Summary ===== -->
+        <DockPanel Grid.Row="1" Visibility="{Binding CurrentScreen, Converter={StaticResource ScreenToVisibility}, ConverterParameter=Summary}">
+            <Border DockPanel.Dock="Bottom" Background="{StaticResource CardBackgroundBrush}" BorderBrush="{StaticResource BorderBrush}"
+                    BorderThickness="0,1,0,0" Padding="40,14">
+                <DockPanel>
+                    <Button DockPanel.Dock="Left" Content="Terug naar start" Style="{StaticResource SecondaryButton}" Command="{Binding BackToStartCommand}"/>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                        <Button Content="Log bekijken" Style="{StaticResource SecondaryButton}" Margin="0,0,10,0" Command="{Binding OpenLogCommand}"/>
+                        <Button Content="↻ Nu herstarten" Style="{StaticResource BigPrimaryButton}"
+                                Visibility="{Binding RebootRequired, Converter={StaticResource BoolToVisibility}}"
+                                Command="{Binding RestartCommand}"/>
+                    </StackPanel>
+                    <Border/>
+                </DockPanel>
+            </Border>
+
+            <StackPanel Margin="40,28,40,20">
+                <TextBlock Text="{Binding SummaryTitle}" FontSize="24" FontWeight="Bold"/>
+                <TextBlock Style="{StaticResource MutedText}" Margin="0,4,0,18" TextTrimming="CharacterEllipsis">
+                    <Run Text="{Binding StatusMessage, Mode=OneWay}"/>
+                    <Run Text="  Log:"/>
+                    <Run Text="{Binding LogPath, Mode=OneWay}"/>
+                </TextBlock>
+
+                <UniformGrid Columns="4" Margin="0,0,-12,6">
+                    <Border Style="{StaticResource StatTile}" Background="{StaticResource CardBackgroundBrush}">
+                        <StackPanel>
+                            <TextBlock Text="Geslaagd" Style="{StaticResource MutedText}"/>
+                            <TextBlock Text="{Binding SucceededCount}" FontSize="32" FontWeight="Bold" Foreground="{StaticResource SuccessBrush}"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource StatTile}" Background="{StaticResource CardBackgroundBrush}">
+                        <StackPanel>
+                            <TextBlock Text="Mislukt" Style="{StaticResource MutedText}"/>
+                            <TextBlock Text="{Binding FailedCount}" FontSize="32" FontWeight="Bold" Foreground="{StaticResource FailBrush}"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource StatTile}" Background="{StaticResource CardBackgroundBrush}">
+                        <StackPanel>
+                            <TextBlock Text="Al geïnstalleerd" Style="{StaticResource MutedText}"/>
+                            <TextBlock Text="{Binding AlreadyInstalledCount}" FontSize="32" FontWeight="Bold"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource StatTile}" Background="{StaticResource CardBackgroundBrush}">
+                        <StackPanel>
+                            <TextBlock Text="Herstart nodig" Style="{StaticResource MutedText}"/>
+                            <TextBlock Text="{Binding RebootCount}" FontSize="32" FontWeight="Bold" Foreground="{StaticResource RunningBrush}"/>
+                        </StackPanel>
+                    </Border>
+                </UniformGrid>
+
+                <Border Style="{StaticResource Card}" Padding="20,14,20,8">
+                    <StackPanel>
+                        <TextBlock Text="Nog te doen" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                        <TextBlock Text="Niets meer te doen — deze pc is klaar." Style="{StaticResource MutedText}" Margin="0,4,0,8"
+                                   Visibility="{Binding AttentionItems.Count, Converter={StaticResource CountToVisibility}, ConverterParameter=Invert}"/>
+                        <TextBlock Text="De pc moet nog herstarten om af te ronden." Style="{StaticResource MutedText}" Margin="0,0,0,8"
+                                   Visibility="{Binding RebootRequired, Converter={StaticResource BoolToVisibility}}"/>
+                        <ItemsControl ItemsSource="{Binding AttentionItems}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type vm:SessionItemViewModel}">
+                                    <Border BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,1,0,0" Padding="0,10">
+                                        <DockPanel>
+                                            <Button DockPanel.Dock="Right" Content="Opnieuw proberen" Style="{StaticResource GhostButton}" Margin="8,0,0,0"
+                                                    Visibility="{Binding Status, Converter={StaticResource StatusToRetryVisibility}}"
+                                                    Command="{Binding DataContext.RetryCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                    CommandParameter="{Binding}"/>
+                                            <Border DockPanel.Dock="Right" Style="{StaticResource PillBorder}" Margin="8,0,0,0"
+                                                    Background="{Binding Status, Converter={StaticResource StatusToPillBackground}}">
+                                                <TextBlock Text="{Binding Status, Converter={StaticResource StatusToLabel}}" FontSize="11.5" FontWeight="SemiBold"
+                                                           Foreground="{Binding Status, Converter={StaticResource StatusToPillForeground}}"/>
+                                            </Border>
+                                            <Border DockPanel.Dock="Right" Style="{StaticResource PillBorder}" Background="{StaticResource RunningSoftBrush}"
+                                                    Visibility="{Binding RebootRequired, Converter={StaticResource BoolToVisibility}}">
+                                                <TextBlock Text="↻ Herstart nodig" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource RunningBrush}"/>
+                                            </Border>
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13.5"/>
+                                                <TextBlock Text="{Binding ErrorMessage}" FontSize="12" Margin="0,2,12,0" TextWrapping="Wrap"
+                                                           Foreground="{Binding Status, Converter={StaticResource StatusToPillForeground}}"
+                                                           Visibility="{Binding ErrorMessage, Converter={StaticResource NullToCollapsed}}"/>
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </DockPanel>
+
+        <!-- ===== Loading / load failed overlays ===== -->
+        <Grid Grid.Row="1" Background="{StaticResource WindowBackgroundBrush}"
+              Visibility="{Binding IsLoading, Converter={StaticResource BoolToVisibility}}">
+            <TextBlock Text="{Binding StatusMessage}" FontSize="15" Foreground="{StaticResource TextSecondaryBrush}"
+                       VerticalAlignment="Center" HorizontalAlignment="Center"/>
+        </Grid>
+
+        <Grid Grid.Row="1" Background="{StaticResource WindowBackgroundBrush}"
+              Visibility="{Binding LoadFailed, Converter={StaticResource BoolToVisibility}}">
+            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="560">
+                <TextBlock Text="{Binding StatusMessage}" FontSize="14" Foreground="{StaticResource TextSecondaryBrush}"
+                           TextWrapping="Wrap" TextAlignment="Center"/>
+                <Button Content="Opnieuw proberen" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Center"
+                        Margin="0,14,0,0" Command="{Binding ReloadCommand}"/>
+            </StackPanel>
+        </Grid>
+
+        <!-- ===== Footer: website, always visible ===== -->
+        <Border Grid.Row="2" Background="{StaticResource CardBackgroundBrush}" BorderBrush="{StaticResource BorderBrush}"
+                BorderThickness="0,1,0,0" Padding="0,5">
+            <TextBlock Text="sabbetech.be" FontSize="11" Foreground="{StaticResource TextTertiaryBrush}"
+                       HorizontalAlignment="Center"/>
+        </Border>
+    </Grid>
+</Window>
