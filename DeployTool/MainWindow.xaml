@@ -10,8 +10,7 @@
         Title="Sabbe's DeployTool" Height="800" Width="1200" MinHeight="680" MinWidth="1000"
         WindowStartupLocation="CenterScreen" Icon="Assets/sabbe.ico"
         Background="{DynamicResource WindowBackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}"
-        FontFamily="{StaticResource AppFontFamily}" FontSize="13"
-        TextOptions.TextFormattingMode="Display">
+        FontFamily="{StaticResource AppFontFamily}" FontSize="13">
 
     <!-- No Windows title bar: the app header is the caption (drag, double-click to maximize,
          right-click for the system menu) and carries its own minimize/maximize/close buttons.
