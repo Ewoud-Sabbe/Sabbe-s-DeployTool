@@ -1,0 +1,110 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=mscorlib">
+
+    <!-- ===== Dark palette: the colours of sabbetech.be (pure black, #292D30 borders, cyan accent) =====
+         Colors.Light.xaml has the same keys. ThemeManager swaps the two at runtime, so everything
+         that uses a colour refers to it with DynamicResource. -->
+    <SolidColorBrush x:Key="WindowBackgroundBrush" Color="#000000"/>
+    <!-- Laid over the blurred logo on cards, header and footer (see Backdrop). -->
+    <SolidColorBrush x:Key="GlassTintBrush" Color="#40000000"/>
+    <SolidColorBrush x:Key="ControlBackgroundBrush" Color="Transparent"/>
+    <SolidColorBrush x:Key="InputBackgroundBrush" Color="#0E1012"/>
+    <SolidColorBrush x:Key="BorderBrush" Color="#292D30"/>
+    <SolidColorBrush x:Key="BorderHoverBrush" Color="#575C60"/>
+    <SolidColorBrush x:Key="DividerBrush" Color="#12FFFFFF"/>
+
+    <SolidColorBrush x:Key="TextPrimaryBrush" Color="#F0F0F0"/>
+    <SolidColorBrush x:Key="TextReadBrush" Color="#C9CBCC"/>
+    <SolidColorBrush x:Key="TextSecondaryBrush" Color="#A1A4A5"/>
+    <SolidColorBrush x:Key="TextTertiaryBrush" Color="#868B90"/>
+
+    <SolidColorBrush x:Key="SurfaceHoverBrush" Color="#12FFFFFF"/>
+    <SolidColorBrush x:Key="SurfacePressedBrush" Color="#1FFFFFFF"/>
+    <SolidColorBrush x:Key="TooltipBackgroundBrush" Color="#16181A"/>
+
+    <SolidColorBrush x:Key="AccentBrush" Color="#3FD0D4"/>
+    <SolidColorBrush x:Key="AccentHoverBrush" Color="#5FE0E5"/>
+    <SolidColorBrush x:Key="AccentPressedBrush" Color="#2FB8BC"/>
+    <!-- Cyan used as text (links, the big percentage); on the light theme it must be darker to stay readable. -->
+    <SolidColorBrush x:Key="AccentTextBrush" Color="#3FD0D4"/>
+    <!-- Text and icons drawn on top of the cyan accent. -->
+    <SolidColorBrush x:Key="OnAccentBrush" Color="#000000"/>
+
+    <!-- Status (soft = 14% tint for pills and icon circles) -->
+    <SolidColorBrush x:Key="SuccessBrush" Color="#3AD389"/>
+    <SolidColorBrush x:Key="SuccessSoftBrush" Color="#243AD389"/>
+    <SolidColorBrush x:Key="FailBrush" Color="#FF6B63"/>
+    <SolidColorBrush x:Key="FailSoftBrush" Color="#24FF6B63"/>
+    <SolidColorBrush x:Key="RunningBrush" Color="#F5B547"/>
+    <SolidColorBrush x:Key="RunningSoftBrush" Color="#24F5B547"/>
+    <SolidColorBrush x:Key="InfoBrush" Color="#70B8FF"/>
+    <SolidColorBrush x:Key="InfoSoftBrush" Color="#2470B8FF"/>
+    <SolidColorBrush x:Key="PendingBrush" Color="#A1A4A5"/>
+    <SolidColorBrush x:Key="PendingSoftBrush" Color="#12FFFFFF"/>
+
+    <!-- Live log -->
+    <SolidColorBrush x:Key="TerminalBackgroundBrush" Color="#D1000000"/>
+    <SolidColorBrush x:Key="TerminalTextBrush" Color="#D1D5DB"/>
+    <SolidColorBrush x:Key="TerminalMutedBrush" Color="#8792A2"/>
+
+    <sys:Double x:Key="WatermarkOpacity">0.12</sys:Double>
+
+    <!-- The S logo without its badge (same paths as the sabbetech.be favicon, viewBox 0 0 48 48).
+         The invisible square keeps the bounds equal to the viewBox; the halo in the window
+         background colour cuts the gap where the S crosses the cyan slash. -->
+    <DrawingImage x:Key="SabbeLogo">
+        <DrawingImage.Drawing>
+            <DrawingGroup>
+                <GeometryDrawing Brush="Transparent">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="0,0,48,48"/>
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing Geometry="M30.2,1 L17.8,47">
+                    <GeometryDrawing.Pen>
+                        <Pen Brush="#3FD0D4" Thickness="3.4" StartLineCap="Round" EndLineCap="Round"/>
+                    </GeometryDrawing.Pen>
+                </GeometryDrawing>
+                <GeometryDrawing Geometry="M35,10 L13,18 L35,30 L13,38">
+                    <GeometryDrawing.Pen>
+                        <Pen Brush="#000000" Thickness="8" StartLineCap="Round" EndLineCap="Round" LineJoin="Round"/>
+                    </GeometryDrawing.Pen>
+                </GeometryDrawing>
+                <GeometryDrawing Geometry="M35,10 L13,18 L35,30 L13,38">
+                    <GeometryDrawing.Pen>
+                        <Pen Brush="#FFFFFF" Thickness="4.8" StartLineCap="Round" EndLineCap="Round" LineJoin="Round"/>
+                    </GeometryDrawing.Pen>
+                </GeometryDrawing>
+            </DrawingGroup>
+        </DrawingImage.Drawing>
+    </DrawingImage>
+
+    <!-- The same S, thinner strokes, for the big faint logo behind the window content. -->
+    <DrawingImage x:Key="SabbeWatermark">
+        <DrawingImage.Drawing>
+            <DrawingGroup>
+                <GeometryDrawing Brush="Transparent">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="0,0,48,48"/>
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing Geometry="M30.2,1 L17.8,47">
+                    <GeometryDrawing.Pen>
+                        <Pen Brush="#3FD0D4" Thickness="3" StartLineCap="Round" EndLineCap="Round"/>
+                    </GeometryDrawing.Pen>
+                </GeometryDrawing>
+                <GeometryDrawing Geometry="M35,10 L13,18 L35,30 L13,38">
+                    <GeometryDrawing.Pen>
+                        <Pen Brush="#000000" Thickness="6.6" StartLineCap="Round" EndLineCap="Round" LineJoin="Round"/>
+                    </GeometryDrawing.Pen>
+                </GeometryDrawing>
+                <GeometryDrawing Geometry="M35,10 L13,18 L35,30 L13,38">
+                    <GeometryDrawing.Pen>
+                        <Pen Brush="#FFFFFF" Thickness="4.2" StartLineCap="Round" EndLineCap="Round" LineJoin="Round"/>
+                    </GeometryDrawing.Pen>
+                </GeometryDrawing>
+            </DrawingGroup>
+        </DrawingImage.Drawing>
+    </DrawingImage>
+</ResourceDictionary>

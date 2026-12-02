@@ -1,6 +1,7 @@
 using System.Collections.Specialized;
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Interop;
 using System.Windows.Threading;
 using DeployTool.ViewModels;
@@ -10,6 +11,7 @@ namespace DeployTool;
 public partial class MainWindow : Window
 {
     private readonly MainViewModel _viewModel;
+    private readonly DispatcherTimer _copiedTimer = new() { Interval = TimeSpan.FromSeconds(1.8) };
 
     public MainWindow(string shareRoot)
     {
@@ -19,24 +21,67 @@ public partial class MainWindow : Window
         _viewModel.LogLines.CollectionChanged += LogLines_CollectionChanged;
         Loaded += async (_, _) => await _viewModel.LoadAsync();
         StateChanged += (_, _) => UpdateWindowStateVisuals();
+        _copiedTimer.Tick += (_, _) => ShowCopied(false);
+        UpdateThemeButton();
     }
 
-    private bool _scrollQueued;
+    // ===== Live log =====
 
     private void LogLines_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
-        // Scroll later, not inside this event: this handler can run before the ListBox itself has
-        // processed the new line, and scrolling it then throws "Een ItemsControl is inconsistent
-        // met de bron van het bijbehorende item" (crashed sessions at the first setting that took
-        // longer than a layout pass). One queued scroll covers a burst of lines.
-        if (_scrollQueued) return;
-        _scrollQueued = true;
-        Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+        if (e.Action == NotifyCollectionChangedAction.Reset)
         {
-            _scrollQueued = false;
-            if (LogListBox.Items.Count > 0)
-                LogListBox.ScrollIntoView(LogListBox.Items[^1]);
-        }));
+            LogTextBox.Clear();
+            return;
+        }
+        if (e.NewItems is null) return;
+
+        // Follow new lines only while the view is at the bottom and nothing is selected, so
+        // scrolling back or selecting lines to copy isn't undone by the next log line.
+        var follow = LogTextBox.SelectionLength == 0
+                     && LogTextBox.VerticalOffset + LogTextBox.ViewportHeight >= LogTextBox.ExtentHeight - 4;
+        foreach (string line in e.NewItems)
+        {
+            if (LogTextBox.Text.Length > 0) LogTextBox.AppendText(Environment.NewLine);
+            LogTextBox.AppendText(line);
+        }
+        if (follow) LogTextBox.ScrollToEnd();
+    }
+
+    private void CopyLogButton_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            Clipboard.SetText(LogTextBox.Text);
+            ShowCopied(true);
+        }
+        catch (COMException)
+        {
+            // Another program holds the clipboard; the user can simply click again.
+        }
+    }
+
+    private void ShowCopied(bool copied)
+    {
+        _copiedTimer.Stop();
+        CopyLogIcon.Text = copied ? "" : ""; // CheckMark / Copy
+        CopyLogLabel.Text = copied ? "Gekopieerd" : "Alles kopiëren";
+        if (copied) _copiedTimer.Start();
+    }
+
+    // ===== Theme: click the logo =====
+
+    private void ThemeButton_Click(object sender, RoutedEventArgs e)
+    {
+        ThemeManager.Toggle();
+        UpdateThemeButton();
+    }
+
+    private void UpdateThemeButton()
+    {
+        var label = ThemeManager.IsLight ? "Donkere modus aanzetten" : "Lichte modus aanzetten";
+        ThemeButton.ToolTip = label;
+        AutomationProperties.SetName(ThemeButton, label);
     }
 
     // ===== Custom title bar =====
@@ -68,7 +113,7 @@ public partial class MainWindow : Window
         var maximized = WindowState == WindowState.Maximized;
         MaxButton.Content = maximized ? "" : "";
         MaxButton.ToolTip = maximized ? "Vorig formaat" : "Maximaliseren";
-        System.Windows.Automation.AutomationProperties.SetName(MaxButton, (string)MaxButton.ToolTip);
+        AutomationProperties.SetName(MaxButton, (string)MaxButton.ToolTip);
 
         // A maximized window hangs its (now invisible) resize frame off the screen edges;
         // without this inset the header and caption buttons would be cut off.

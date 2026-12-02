@@ -171,6 +171,18 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty]
     private int rebootCount;
 
+    /// <summary>"Herstart nodig" tile: the number of items, or "Ja" when only Windows itself reports a pending restart.</summary>
+    [ObservableProperty]
+    private string rebootTileText = "0";
+
+    /// <summary>Why the "Pc herstarten" row in "Nog te doen" is there.</summary>
+    [ObservableProperty]
+    private string rebootReasonText = string.Empty;
+
+    /// <summary>Nothing failed and no restart needed: the only case that may say "Niets meer te doen".</summary>
+    [ObservableProperty]
+    private bool nothingLeft;
+
     [ObservableProperty]
     private string summaryTitle = string.Empty;
 
@@ -458,11 +470,17 @@ public partial class MainViewModel : ObservableObject
         FailedCount = summary.Failed;
         AlreadyInstalledCount = summary.AlreadyInstalled;
         RebootCount = summary.RebootNames.Count;
+        RebootTileText = RebootCount > 0 ? RebootCount.ToString() : RebootRequired ? "Ja" : "0";
+        RebootReasonText = summary.RebootNames.Count > 0
+            ? "Nodig voor: " + JoinNames(summary.RebootNames) + "."
+            : "Windows meldt zelf een herstart in behandeling, bijvoorbeeld na een update of driver.";
 
+        // Failed items each get a row; a needed restart is one "Pc herstarten" row of its own,
+        // so "Niets meer te doen" can never show next to a pending restart.
         AttentionItems.Clear();
-        foreach (var vm in AllItems.Where(vm => vm.Status == ItemStatus.Failed || vm.RebootRequired)
-                     .OrderBy(vm => vm.Status == ItemStatus.Failed ? 0 : 1))
+        foreach (var vm in AllItems.Where(vm => vm.Status == ItemStatus.Failed))
             AttentionItems.Add(vm);
+        NothingLeft = AttentionItems.Count == 0 && !RebootRequired;
 
         SummaryTitle = (summary.Failed, RebootRequired) switch
         {
@@ -474,6 +492,10 @@ public partial class MainViewModel : ObservableObject
         if (RebootRequired)
             _logger?.WriteLine("Herstart nodig" + (summary.RebootNames.Count > 0 ? $" voor: {string.Join(", ", summary.RebootNames)}." : " (gemeld door Windows)."));
     }
+
+    /// <summary>"A", "A en B", "A, B en C".</summary>
+    private static string JoinNames(IReadOnlyList<string> names) =>
+        names.Count <= 1 ? string.Join("", names) : string.Join(", ", names.Take(names.Count - 1)) + " en " + names[^1];
 
     private async Task RefreshStatisticsAsync()
     {

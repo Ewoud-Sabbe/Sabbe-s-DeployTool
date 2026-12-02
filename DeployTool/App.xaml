@@ -5,6 +5,8 @@
     <Application.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
+                <!-- Index 0 is the colour palette; ThemeManager replaces it with Colors.Light.xaml and back. -->
+                <ResourceDictionary Source="Styles/Colors.Dark.xaml"/>
                 <ResourceDictionary Source="Styles/Theme.xaml"/>
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>

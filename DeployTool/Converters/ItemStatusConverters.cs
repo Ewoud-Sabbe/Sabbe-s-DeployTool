@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Windows;
 using System.Windows.Data;
-using System.Windows.Media;
 using DeployTool.Core.Models;
 
 namespace DeployTool.Converters;
@@ -59,35 +58,3 @@ public sealed class ItemStatusToLabelConverter : IValueConverter
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
 }
 
-public sealed class ItemStatusToPillForegroundConverter : IValueConverter
-{
-    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
-        FindBrush(value switch
-        {
-            ItemStatus.Succeeded => "SuccessBrush",
-            ItemStatus.Failed => "FailBrush",
-            ItemStatus.Running => "RunningBrush",
-            ItemStatus.AlreadyInstalled => "InfoBrush",
-            _ => "PendingBrush"
-        });
-
-    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
-
-    internal static Brush FindBrush(string key) =>
-        (Brush)(Application.Current.TryFindResource(key) ?? Brushes.Gray);
-}
-
-public sealed class ItemStatusToPillBackgroundConverter : IValueConverter
-{
-    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
-        ItemStatusToPillForegroundConverter.FindBrush(value switch
-        {
-            ItemStatus.Succeeded => "SuccessSoftBrush",
-            ItemStatus.Failed => "FailSoftBrush",
-            ItemStatus.Running => "RunningSoftBrush",
-            ItemStatus.AlreadyInstalled => "InfoSoftBrush",
-            _ => "PendingSoftBrush"
-        });
-
-    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
-}

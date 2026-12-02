@@ -20,9 +20,9 @@ public partial class InstallerMetadataDialog : Window
     {
         base.OnSourceInitialized(e);
 
-        // This dialog keeps the standard Windows title bar; draw it dark to match the app.
+        // This dialog keeps the standard Windows title bar; draw it dark or light to match the app.
         // Attribute 20 = DWMWA_USE_IMMERSIVE_DARK_MODE (Windows 10 20H1+); fails harmlessly before that.
-        var enabled = 1;
+        var enabled = ThemeManager.IsLight ? 0 : 1;
         _ = DwmSetWindowAttribute(new WindowInteropHelper(this).Handle, 20, ref enabled, sizeof(int));
     }
 
